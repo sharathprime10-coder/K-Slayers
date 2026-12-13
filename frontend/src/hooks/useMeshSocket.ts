@@ -8,6 +8,7 @@ export function useMeshSocket() {
   const [errorText, setErrorText] = useState<string>("");
   const wsRef = useRef<WebSocket | null>(null);
   const lastAtRef = useRef<number>(0);
+  const authExpiredRef = useRef<boolean>(false);
 
   const apiCall = useCallback(async <T = SimState>(url: string, opts?: RequestInit): Promise<T> => {
     try {
@@ -15,6 +16,14 @@ export function useMeshSocket() {
         headers: { "Content-Type": "application/json" },
         ...opts,
       });
+      if (res.status === 401) {
+        authExpiredRef.current = true;
+        wsRef.current?.close();
+        setErrorText("Authentication required — redirecting to sign in");
+        setConnHealth("error");
+        window.location.replace("/");
+        throw new Error("401 Authentication required");
+      }
       if (!res.ok) {
         const msg = await res.text();
         const err = `${res.status} ${msg}`;
@@ -32,7 +41,7 @@ export function useMeshSocket() {
     }
   }, []);
 
-  const refreshState = useCallback(async () => {
+  const refreshState = useCallback(async (): Promise<boolean> => {
     try {
       const data = await apiCall<SimState>("/api/state");
       setState(data);
@@ -40,18 +49,18 @@ export function useMeshSocket() {
       lastAtRef.current = now;
       setLastReceivedAt(now);
       setConnHealth(wsRef.current?.readyState === WebSocket.OPEN ? "live" : "stale");
+      return true;
     } catch {
-      // handled in apiCall
+      return false;
     }
   }, [apiCall]);
 
   useEffect(() => {
-    refreshState();
     let closed = false;
     let timer: number | undefined;
 
     const connect = () => {
-      if (closed) return;
+      if (closed || authExpiredRef.current) return;
       const proto = location.protocol === "https:" ? "wss" : "ws";
       const ws = new WebSocket(`${proto}://${location.host}/ws`);
       wsRef.current = ws;
@@ -72,9 +81,12 @@ export function useMeshSocket() {
         setConnHealth("live");
       };
       ws.onclose = () => {
-        if (!closed) {
+        if (!closed && !authExpiredRef.current) {
           setConnHealth("disconnected");
-          timer = window.setTimeout(connect, 2000);
+          timer = window.setTimeout(async () => {
+            const ok = await refreshState();
+            if (ok) connect();
+          }, 2000);
         }
       };
       ws.onerror = () => {
@@ -82,7 +94,9 @@ export function useMeshSocket() {
       };
     };
 
-    connect();
+    void refreshState().then((ok) => {
+      if (ok && !closed) connect();
+    });
 
     const stalenessWatch = window.setInterval(() => {
       if (lastAtRef.current > 0 && Date.now() - lastAtRef.current > 5000) {
