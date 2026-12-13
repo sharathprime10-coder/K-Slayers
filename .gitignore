@@ -7,10 +7,12 @@ __pycache__/
 .pytest-tmp-codex/
 .venv/
 venv/
+.claude/
 
-# Frontend dependencies (reproducible via cd frontend && npm install)
+# Frontend dependencies & incremental TS cache (reproducible via cd frontend && npm install && npm run build)
 frontend/node_modules/
 frontend/.vite/
+*.tsbuildinfo
 
 # Oversized files (>100 MB GitHub hard limit) & raw downloaded datasets
 K-Slayers_Full_Archive.zip
