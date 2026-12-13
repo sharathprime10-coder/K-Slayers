@@ -1,97 +1,148 @@
 # K-Slayers — Self-Healing Substation Mesh & Predictive Link-Failure ML
 
-Unified project workspace for the K-Slayers Self-Healing Wireless Mesh Simulator, ESP32/Wokwi hardware definitions, live operations dashboard, MCP server, and predictive link-failure ML pipeline.
+[![CI Pipeline](https://github.com/sharathprime10-coder/K-Slayers/actions/workflows/ci.yml/badge.svg)](https://github.com/sharathprime10-coder/K-Slayers/actions/workflows/ci.yml)
 
-## Leadership & Roles
-- **ML Lead:** Sharath
-- **Overall Architecture & Integration Lead:** Samarth
-- **Coordination & Architecture Supervision:** Antigravity Coordinator
-- **Team Contracts:** Shrish (`sim/radio.py`), Samarth (`sim/packet.py`), Sharath (`sim/node.py`), Shreyas (`sim/metrics.py`)
+K-Slayers is a distributed self-healing wireless substation monitoring system built with a **React 19 + TypeScript + Vite** operations console, a **FastAPI** real-time WebSocket backend, a **DSDV sequence-numbered mesh engine**, **Model Context Protocol (MCP)** integration, and a **Random Forest** predictive link-failure advisor.
 
-## Locked Simulator Contracts
-```python
-radio.send(src, dst, packet) -> bool   # True if ACKed
-node.on_receive(packet)
-node.on_link_failed(neighbour_id)
-metrics.log(time, event, node_id)
+## Architecture
+
+K-Slayers separates deterministic wireless fault recovery from advisory machine learning so that packet routing never depends on ML availability while operators gain early warning on degrading RF links.
+
+```mermaid
+flowchart TB
+    subgraph UI["Frontend · TypeScript + React 19 + Vite"]
+        OPS["Operations Console (Schematic Mesh, Inspector, Events)"]
+        EVAL["ML & Benchmark View (Stage 4 + Real Hardware)"]
+        PLAY["Playbook & MCP Bridge Panel"]
+    end
+
+    subgraph API["Control Plane · Python + FastAPI"]
+        HTTP["REST API & Auth Guard (/api/state, /api/scenario, /api/ml/rf-status)"]
+        WS["Live WebSocket Stream (/ws)"]
+        MCP["MCP Server Bridge (mcp_server.py)"]
+    end
+
+    subgraph CORE["Distributed Mesh & ML Engine"]
+        SIM["Mesh Engine (sim/engine.py, node.py, radio.py, packet.py)"]
+        RF["Advisory Predictor (ml/predictor.py · Random Forest + Threshold Fallback)"]
+        HW["ESP32 / Wokwi Sketches (hardware/)"]
+    end
+
+    OPS <-->|"REST + WS"| HTTP
+    OPS <-->|"Real-time Telemetry"| WS
+    EVAL --> HTTP
+    PLAY --> MCP
+    HTTP --> SIM
+    MCP --> SIM
+    SIM -->|"Rolling 5s Causal Features (min_tx >= 2)"| RF
+    RF -.->|"Advisory Risk Bias (ACK/Timeout Authoritative)"| SIM
+    SIM -.->|"Target Hardware Wiring"| HW
 ```
 
 ## Core Algorithms & Flowcharts
 
-### 1. Self-Healing Routing, Failure Detection, Buffering & Replay (`sim/node.py`, `sim/radio.py`)
+### 1. Distributed Self-Healing, `gw_seq` Loop Freedom & Alert-First Replay
 
 ```mermaid
 flowchart TD
-    A["Sensor / Forwarder sends DATA packet"] --> B{"radio.send(node, parent, pkt) ACKed?"}
-    B -- "Yes (True)" --> C["Reset neighbor_failures[parent] = 0; forward upstream"]
-    C --> D{"Reached Gateway (GW)?"}
+    A["Sensor / Forwarder sends DATA (is_alert flagged on anomaly)"] --> B{"radio.send(src, parent, pkt) ACKed?"}
+    B -- "Yes (True)" --> C["Reset neighbor_failures[parent] = 0"]
+    C --> D{"At Gateway (GW)?"}
     D -- "Yes" --> E["Log PKT_DELIVERED (hops, latency)"]
-    D -- "No" --> F["Next-hop node.on_receive -> forward_packet()"]
+    D -- "No" --> F["Next hop node.on_receive -> forward_packet()"]
 
-    B -- "No (False)" --> G["Increment link.fail_streak; log LINK_FAIL; node.on_link_failed(parent)"]
-    G --> H{"neighbor_failures[parent] >= fail_threshold (2)?"}
-    H -- "Yes" --> I["Set state = DEGRADED; blacklist parent 6.0s; select_best_parent()"]
-    H -- "No" --> J["Retry once via select_best_parent() alternate"]
+    B -- "No (False)" --> G["Increment fail_streak; node.on_link_failed(parent)"]
+    G --> H{"neighbor_failures >= 2?"}
+    H -- "Yes" --> I["State = DEGRADED; blacklist parent 6s; poison hop = 99"]
+    H -- "No" --> J["Retry once via select_best_parent()"]
     I --> J
 
-    J --> K{"Alternate parent TX ACKed?"}
-    K -- "Yes" --> L["Log REROUTE / REJOIN; deliver via alternate"]
-    K -- "No" --> M{"Local buffer < maxlen (32)?"}
-    M -- "Yes" --> N["Enqueue pkt in self.buffer; state = BUFFERING; log PKT_BUFFERED"]
-    M -- "No" --> O["Drop packet; log PKT_DROPPED (buffer_full)"]
+    J --> K{"Valid fresher gw_seq or lower hop neighbor?"}
+    K -- "Yes & ACKed" --> L["Log REROUTE / REJOIN without routing loops"]
+    K -- "No / GW Unreachable" --> M{"pkt.is_alert?"}
+    M -- "Yes" --> N["Insert at FRONT of self.buffer (preempt tail routine if full)"]
+    M -- "No" --> O["Append to BACK of self.buffer"]
 
-    N --> P["On recovery / next tick: flush_buffer() replays queued pkts (PKT_REPLAYED)"]
-    Q["Guardian patrol detects dead neighbor"] --> R["Log GUARDIAN_ALERT; blacklist failed_node 8.0s; trigger reroute"]
+    N --> P["On recovery beacon (higher gw_seq): flush_buffer() replays alerts FIRST"]
+    O --> P
+    Q["Guardian missed-beacon timer (sim_time - last_heard >= 6.0s)"] --> R["Emit GUARDIAN_ALERT (beacon_timeout); broadcast to peers"]
 ```
 
-### 2. Advisory ML Link-Failure Prediction & Threshold Fallback (`ml/predictor.py`, `ml/features.py`)
+### 2. Advisory ML Link-Failure Prediction & Safe Fallback
 
 ```mermaid
 flowchart TD
     S["select_best_parent() in ml_assisted mode"] --> T["extract_link_features(link, min_tx_5s=2)"]
-    T --> U{"At least 2 TXs in last 5s?"}
+    T --> U{"At least 2 TXs in rolling 5s window?"}
     U -- "No" --> V["Return risk = 0.0 (no ML route bias)"]
-    U -- "Yes" --> W{"Model loaded & >= 3 finite features?"}
-    W -- "Yes" --> X["Random Forest predict_proba(X)[1] (10s failure prob)"]
-    X --> Y{"Output finite?"}
-    Y -- "Yes" --> Z["Record inference_count & latest_probability"]
+    U -- "Yes" --> W{"Random Forest loaded & >= 3 finite features?"}
+    W -- "Yes" --> X["Random Forest predict_proba(X)[1] (10s failure risk)"]
+    X --> Y{"Finite probability?"}
+    Y -- "Yes" --> Z["Record inference_count & latest_probability (/api/ml/rf-status)"]
     Y -- "No / Exception" --> FB["_deterministic_threshold_fallback(): PDR < 0.60 or fail_streak >= 3"]
     W -- "No" --> FB
-    FB --> FC["Record fallback_count & fallback_reason (returns 0.85 HIGH or 0.10 LOW)"]
-    Z --> AD{"prob >= medium_cutoff (0.40)?"}
+    FB --> FC["Record fallback_count & fallback_reason (0.85 HIGH / 0.10 LOW)"]
+    Z --> AD{"prob >= 0.40?"}
     FC --> AD
-    AD -- "Yes" --> PE["Apply advisory bias: ml_penalty = prob * 2.0 (ACK/timeout stays authoritative)"]
-    AD -- "No" --> NP["ml_penalty = 0.0 (no bias)"]
+    AD -- "Yes" --> PE["Apply advisory bias: ml_penalty = prob * 2.0"]
+    AD -- "No" --> NP["ml_penalty = 0.0"]
 ```
 
-## Directory Layout
-- `sim/` — Core mesh simulation engine (`packet.py`, `radio.py`, `node.py`, `metrics.py`, `engine.py`, `ml_engine.py` [legacy])
-- `ml/` — Canonical Stage 2 causal features and simulator-based 10-second labeled dataset (`features.py`, `dataset_generator.py`)
-- `src/` — Preserved prototype; `src/train.py` uses synthetic samples and proxy features, so it is not valid for the approved prediction objective or performance claims
-- `datasets/` — Generated scenario/run-grouped datasets and split manifests
-- `models/` — Trained artifacts (Stage 3+)
-- `tests/` — Contract, feature, leakage, and dataset QA tests (`pytest`)
-- `docs/` — Architecture and stage documentation (`01_ml_architecture.md`, `02_dataset_generation.md`)
-- `hardware/` — Wokwi/ESP32 schematics and `node_test.ino`
-- `static/`, `server.py`, `mcp_server.py` — Dashboard UI, FastAPI backend, and MCP server
+## Verified Benchmarks
 
-## Quick Commands
+- **10-Seed 17-Node Substation Stress Benchmark** (`$env:PYTHONPATH="."; python benchmark_substation.py` — `F1` failure + `GW` outage & recovery):
+  - **Flooding**: `88.33%` PDR · `18,300.6` avg TX (`47.96x` TX/delivery) · `10,512.3` duplicate packets
+  - **Self-Healing**: **`97.78%` PDR** · **`1,324.5` avg TX (`3.14x` TX/delivery)** · `0.0` duplicate packets
+  - **ML-Assisted (`stage5_rf`)**: **`97.78%` PDR** · **`1,324.3` avg TX (`3.14x` TX/delivery)** · **13.82× fewer transmissions than flooding**
+- **Offline & Real Hardware ML Evaluation**:
+  - Held-out simulator test runs (`results/stage4_evaluation.json`): Random Forest **0.5750 F1** (`0.6370` PR-AUC, `3.96s` mean lead time) vs `0.5005` F1 for validation-tuned threshold.
+  - FIT IoT-Lab 24h hardware testbed (`results/real_hardware_rf_evaluation.json`): calibrated Random Forest **0.9851 F1** (`0.9981` PR-AUC).
+
+## Repository Structure
+
+```text
+K-Slayers/
+├── .github/workflows/ci.yml   # Automated pytest + TypeScript CI pipeline
+├── frontend/                  # TypeScript + React 19 + Vite operations dashboard
+├── static/                    # Compiled frontend bundle served by FastAPI
+├── sim/                       # Distributed mesh simulator (engine, node, radio, packet, metrics)
+├── ml/                        # Causal 5s feature extraction, Random Forest trainer & predictor
+├── models/                    # Trained RF & Logistic Regression artifacts + manifests
+├── datasets/                  # Scenario-grouped simulator & benchmark datasets
+├── results/                   # Stage 4 & real-hardware JSON reports and plots
+├── hardware/                  # ESP32 / Wokwi sketches & wiring schematics
+├── docs/                      # Architecture specs, evaluation notes & historical reports
+├── archive/                   # Preserved legacy v1 prototype
+├── tests/                     # 43 contract, leakage, auth, and integration tests
+├── server.py                  # FastAPI + WebSocket operations server (defaults to substation)
+├── mcp_server.py              # MCP stdio tool bridge for simulation & ML
+└── benchmark_substation.py    # 10-seed substation & gradual link-weakening study script
+```
+
+## Quick Start
+
 ```powershell
-# Run unit & dataset QA tests
-python -m pytest tests/ -v
+# 1. Install pinned Python dependencies
+pip install -r requirements.txt
 
-# Start live dashboard & FastAPI WebSocket backend
+# 2. Run all 43 tests
+python -m pytest tests/ -v --basetemp .pytest-tmp -p no:cacheprovider
+
+# 3. Run the 10-seed substation & gradual-weakening benchmark
+$env:PYTHONPATH="."; python benchmark_substation.py
+
+# 4. Launch the dashboard (starts on 17-node substation at http://127.0.0.1:8000)
 python server.py
 ```
 
-## Dashboard prototype safety
+To rebuild the **TypeScript + React** frontend after UI changes:
 
-The dashboard is an unauthenticated prototype and displays simulated readings,
-not telemetry from physical equipment. `python server.py` binds to
-`127.0.0.1`, so it is intended for a local demo only. Do not bind it to
-`0.0.0.0`, forward the port, or place it behind a public proxy. A network
-deployment must add authentication, HTTPS, and an explicit host allowlist
-before it is exposed to other users. Local same-origin checks are not a
-replacement for authentication.
+```powershell
+cd frontend
+npm install
+npm run build
+```
 
-Read `ML_HANDOFF.md`, `TASK_BOARD.md`, and `ML_PROGRESS.md` before starting any task. `sim/ml_engine.py` remains a legacy path until the new held-out predictor is validated and approved.
+## Prototype Scope
+
+`server.py` binds to `127.0.0.1` as an unauthenticated local simulation prototype displaying synthetic substation telemetry (`sim/`). See [SECURITY.md](SECURITY.md) before any non-loopback deployment.
