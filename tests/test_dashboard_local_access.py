@@ -53,7 +53,7 @@ def test_websocket_accepts_local_origin() -> None:
         "ws://127.0.0.1/ws",
         headers={"origin": "http://127.0.0.1"},
     ) as websocket:
-        assert websocket.receive_json()["topology"] == "substation"
+        assert websocket.receive_json()["topology"] == "small_mesh"
 
 
 def test_dashboard_fault_scenarios_use_supported_names() -> None:
