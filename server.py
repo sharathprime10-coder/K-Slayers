@@ -22,7 +22,7 @@ RESULTS_DIR = BASE_DIR / "results"
 RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
 engine = MeshSimulationEngine()
-engine.load_topology("small_mesh", seed=42)
+engine.load_topology("substation", seed=42)
 engine.enable_stage5_rf(True, model_name="random_forest")
 clients: Set[WebSocket] = set()
 _sim_task: Optional[asyncio.Task] = None

@@ -187,8 +187,8 @@ def test_server_stage5_rf_and_substation_endpoints() -> None:
     s = client.get("/api/state")
     assert s.status_code == 200
     assert s.json()["ml_backend"] == "stage5_rf"
-    assert s.json()["topology"] == "small_mesh"
-    assert len(s.json()["nodes"]) == 8
+    assert s.json()["topology"] == "substation"
+    assert len(s.json()["nodes"]) == 17
     assert client.post("/api/topology", json={"topology": "substation", "seed": 42}, headers=local_origin).status_code == 200
     assert client.post("/api/topology", json={"topology": "small_mesh", "seed": 42}, headers=local_origin).status_code == 200
     assert client.get("/api/ml/stage4").status_code == 200

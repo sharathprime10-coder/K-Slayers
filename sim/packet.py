@@ -46,6 +46,7 @@ class Packet:
     ttl: int = 8
     created_at: float = 0.0
     buffered: bool = False
+    is_alert: bool = False
     payload: Dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> Dict[str, Any]:
@@ -68,6 +69,7 @@ class Packet:
             ttl=self.ttl - 1,
             created_at=self.created_at,
             buffered=self.buffered,
+            is_alert=self.is_alert,
             payload=dict(self.payload),
         )
 

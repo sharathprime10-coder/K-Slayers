@@ -200,20 +200,26 @@ class MeshSimulationEngine:
 
             self._converge_routes(rounds=6)
             for node in self.nodes.values():
-                node.advertise_route(self.sim_time)
+                if node.alive:
+                    node.advertise_route(self.sim_time)
 
     def _converge_routes(self, rounds: int = 4) -> None:
-        """Compute acyclic shortest-hop distance from alive gateways, then let each node pick best parent."""
+        """Bootstrap initial t=0 topology neighbor tables (never called on runtime failures)."""
         from collections import deque
         q = deque()
         for node in self.nodes.values():
             node.neighbor_hops.clear()
+            node.neighbor_gw_seq.clear()
+            node.neighbor_parents.clear()
             if node.alive and node.role == NodeRole.GATEWAY:
                 node.hop_to_gw = 0
+                node.gw_seq = max(1, node.gw_seq)
+                node.min_hop_at_seq = 0
                 node.parent = None
                 q.append(node.node_id)
             else:
                 node.hop_to_gw = 99
+                node.min_hop_at_seq = 99
 
         while q:
             cur_id = q.popleft()
@@ -224,8 +230,15 @@ class MeshSimulationEngine:
                 if not nb or not nb.alive or not link or link.severed:
                     continue
                 nb.neighbor_hops[cur_id] = cur.hop_to_gw
+                nb.neighbor_gw_seq[cur_id] = cur.gw_seq
+                nb.neighbor_roles[cur_id] = cur.role.value
+                nb.neighbor_can_relay[cur_id] = cur.can_relay
+                nb.neighbor_parents[cur_id] = cur.parent
+                nb.last_heard[cur_id] = self.sim_time
                 if cur.hop_to_gw + 1 < nb.hop_to_gw:
                     nb.hop_to_gw = cur.hop_to_gw + 1
+                    nb.gw_seq = cur.gw_seq
+                    nb.min_hop_at_seq = nb.hop_to_gw
                     if nb.can_relay:
                         q.append(nb_id)
 
@@ -258,7 +271,6 @@ class MeshSimulationEngine:
         with self.lock:
             self.mode = mode
             self.metrics.log(self.sim_time, "MODE_SWITCH", "SYSTEM", mode=mode)
-            self._converge_routes(rounds=3)
 
     def set_noise(self, noise: float) -> None:
         with self.lock:
@@ -269,15 +281,8 @@ class MeshSimulationEngine:
             node = self.nodes.get(node_id)
             if not node:
                 return False
+            # Distributed detection only: missed ACKs + beacon timeout heal routes organically
             node.kill(self.sim_time)
-            # Clear neighbor hops referencing the dead node so beacons converge cleanly
-            for n in self.nodes.values():
-                n.neighbor_hops.pop(node_id, None)
-            for n in self.nodes.values():
-                if n.alive and n.role == NodeRole.GUARDIAN:
-                    n.guardian_patrol(self.sim_time)
-            # Update beacons / reroute on node kill after guardian patrol
-            self._converge_routes()
             return True
 
     def restore_node(self, node_id: str) -> bool:
@@ -285,8 +290,8 @@ class MeshSimulationEngine:
             node = self.nodes.get(node_id)
             if not node:
                 return False
+            # Node recovers organically on incoming beacons without central route recalculation
             node.restore(self.sim_time)
-            self._converge_routes(rounds=4)
             return True
 
     def toggle_link(self, a: str, b: str, action: str = "degrade") -> bool:
@@ -305,7 +310,6 @@ class MeshSimulationEngine:
                 link.severed = False
                 link.fail_streak = 0
             self.metrics.log(self.sim_time, "LINK_INJECT", f"{a}-{b}", action=action, degraded=link.degraded, severed=link.severed)
-            self._converge_routes(rounds=2)
             return True
 
     def run_scenario(self, name: str) -> Dict[str, Any]:

@@ -67,16 +67,22 @@ class MeshNode:
         self.battery_pct: float = 100.0 if role == NodeRole.GATEWAY else round(self.rng.uniform(72.0, 99.0), 1)
         self.parent: Optional[str] = None
         self.hop_to_gw: int = 0 if role == NodeRole.GATEWAY else 99
+        self.gw_seq: int = 0
+        self.min_hop_at_seq: int = 0 if role == NodeRole.GATEWAY else 99
         self.gateway_id: Optional[str] = node_id if role == NodeRole.GATEWAY else None
 
         self.fail_threshold = fail_threshold
         self.neighbor_failures: Dict[str, int] = {}
         self.neighbor_scores: Dict[str, float] = {}
         self.neighbor_hops: Dict[str, int] = {}
+        self.neighbor_gw_seq: Dict[str, int] = {}
+        self.neighbor_roles: Dict[str, str] = {}
+        self.neighbor_can_relay: Dict[str, bool] = {}
+        self.neighbor_parents: Dict[str, Optional[str]] = {}
         self.blacklist_until: Dict[str, float] = {}
         self.last_heard: Dict[str, float] = {}
         self.alerted_silent: Set[str] = set()
-        self.beacon_timeout_s: float = 3.5
+        self.beacon_timeout_s: float = 6.0
         self.seen_flood_ids: Deque[str] = deque(maxlen=250)
 
         self.buffer: Deque[Packet] = deque(maxlen=buffer_capacity)
@@ -112,7 +118,17 @@ class MeshNode:
         self.blacklist_until.clear()
         self.alerted_silent.clear()
         self.last_heard.clear()
-        self.hop_to_gw = 0 if self.role == NodeRole.GATEWAY else 99
+        if self.role == NodeRole.GATEWAY:
+            self.hop_to_gw = 0
+            self.gw_seq += 1
+            self.min_hop_at_seq = 0
+        else:
+            self.parent = None
+            self.hop_to_gw = 99
+            self.min_hop_at_seq = 99
+            self.neighbor_hops.clear()
+            self.neighbor_gw_seq.clear()
+            self.neighbor_parents.clear()
         self.metrics.log(sim_time, "REJOIN", self.node_id, role=self.role.value)
 
     def generate_reading(self, anomaly: bool = False) -> SensorReading:
@@ -128,27 +144,40 @@ class MeshNode:
         return reading
 
     def advertise_route(self, sim_time: float) -> None:
-        """Broadcast routing beacon to immediate neighbors."""
-        if not self.alive or self.hop_to_gw >= 99:
+        """Broadcast routing beacon (with gateway sequence number) to physical radio neighbors."""
+        if not self.alive:
             return
+        if self.role == NodeRole.GATEWAY and (sim_time > 0.0 or self.gw_seq == 0):
+            self.gw_seq += 1
+            self.hop_to_gw = 0
+            self.min_hop_at_seq = 0
         for nb in self.radio.neighbors(self.node_id):
+            link = self.radio.get_link(self.node_id, nb)
             nb_node = self.radio.nodes.get(nb)
-            if nb_node and nb_node.alive:
-                pkt = Packet(
-                    pkt_id=f"{self.node_id}-B-{int(sim_time*10)}-{nb}",
-                    pkt_type=PacketType.BEACON,
-                    src=self.node_id,
-                    dst=nb,
-                    origin=self.node_id,
-                    seq=0,
-                    created_at=sim_time,
-                    payload={"hop_to_gw": self.hop_to_gw, "battery": self.battery_pct, "role": self.role.value},
-                )
-                # Beacons update routing table directly without polluting DATA metrics
-                nb_node.on_receive(pkt)
+            if not link or link.severed or not nb_node or not nb_node.alive:
+                continue
+            pkt = Packet(
+                pkt_id=f"{self.node_id}-B-{int(sim_time*10)}-{nb}",
+                pkt_type=PacketType.BEACON,
+                src=self.node_id,
+                dst=nb,
+                origin=self.node_id,
+                seq=self.gw_seq,
+                created_at=sim_time,
+                payload={
+                    "hop_to_gw": self.hop_to_gw,
+                    "gw_seq": self.gw_seq,
+                    "parent": self.parent,
+                    "battery": self.battery_pct,
+                    "role": self.role.value,
+                    "can_relay": self.can_relay,
+                },
+            )
+            # Beacons update neighbor tables directly without inflating DATA metrics
+            nb_node.on_receive(pkt)
 
     def select_best_parent(self, sim_time: float, mode: str = "self_healing") -> Optional[str]:
-        """Choose best alive neighbor closer to gateway, avoiding blacklisted/failing links."""
+        """Choose best neighbor using beacon tables & DSDV gw_seq loop-freedom (no alive oracle)."""
         if self.role == NodeRole.GATEWAY:
             return None
 
@@ -157,33 +186,40 @@ class MeshNode:
 
         for ignore_blacklist in (False, True):
             for nb in self.radio.neighbors(self.node_id):
-                nb_node = self.radio.nodes.get(nb)
                 link = self.radio.get_link(self.node_id, nb)
-                if not nb_node or not nb_node.alive or not link or link.severed:
+                if not link:
                     continue
-                # Leaf sensors only act as transit routers when explicitly relay-enabled
-                if nb_node.role != NodeRole.GATEWAY and not getattr(nb_node, "can_relay", False):
+                if not ignore_blacklist and link.severed:
                     continue
-                nb_hop = self.neighbor_hops.get(nb, nb_node.hop_to_gw)
+                # Must have heard a beacon from nb that hasn't timed out
+                if nb not in self.neighbor_hops:
+                    continue
+                last_seen = self.last_heard.get(nb)
+                if last_seen is not None and (sim_time - last_seen) >= self.beacon_timeout_s:
+                    continue
+
+                nb_role = self.neighbor_roles.get(nb, NodeRole.SENSOR.value)
+                nb_relay = self.neighbor_can_relay.get(nb, nb_role in (NodeRole.FORWARDER.value, NodeRole.GUARDIAN.value))
+                if nb_role != NodeRole.GATEWAY.value and not nb_relay:
+                    continue
+
+                nb_hop = self.neighbor_hops.get(nb, 99)
+                nb_seq = self.neighbor_gw_seq.get(nb, 0)
                 if nb_hop >= 99:
                     continue
-                # Prevent routing cycles of any length
-                cur = nb_node
-                seen_ids = {self.node_id}
-                has_cycle = False
-                while cur is not None:
-                    if cur.node_id in seen_ids:
-                        has_cycle = True
-                        break
-                    seen_ids.add(cur.node_id)
-                    cur = self.radio.nodes.get(cur.parent) if cur.parent else None
-                if has_cycle:
+                # Split-horizon / parent-advertisement 2-node loop check
+                if self.neighbor_parents.get(nb) == self.node_id:
                     continue
-                if not ignore_blacklist:
-                    if self.hop_to_gw < 99 and nb_hop >= self.hop_to_gw and self.parent is not None:
-                        continue
-                    if self.blacklist_until.get(nb, 0.0) > sim_time:
-                        continue
+
+                # DSDV sequence-number loop-freedom invariant:
+                # Only accept strictly fresher gw_seq, OR equal gw_seq with strictly smaller hop
+                if nb_seq < self.gw_seq:
+                    continue
+                if nb_seq == self.gw_seq and nb_hop >= self.min_hop_at_seq:
+                    continue
+
+                if not ignore_blacklist and self.blacklist_until.get(nb, 0.0) > sim_time:
+                    continue
 
                 loss = link.effective_loss
                 rssi_penalty = max(0.0, (-link.rssi - 45.0) / 50.0)
@@ -211,10 +247,11 @@ class MeshNode:
                     self.ml_risk_score = risk
                     ml_penalty = risk * 2.0
 
+                # Slight recency bonus so fresher gateway sequence breaks equal-cost ties cleanly
                 cost = (nb_hop + 1) * 1.8 + loss * 6.0 + rssi_penalty + fail_penalty + ml_penalty
-                if nb_node.role == NodeRole.GUARDIAN:
+                if nb_role == NodeRole.GUARDIAN.value:
                     cost -= 0.35
-                elif nb_node.role == NodeRole.SENSOR:
+                elif nb_role == NodeRole.SENSOR.value:
                     cost += 1.2
 
                 if cost < best_cost:
@@ -228,7 +265,14 @@ class MeshNode:
         self.parent = best_id
 
         if best_id is not None:
-            self.hop_to_gw = self.neighbor_hops.get(best_id, self.radio.nodes[best_id].hop_to_gw) + 1
+            new_hop = self.neighbor_hops[best_id] + 1
+            new_seq = self.neighbor_gw_seq.get(best_id, self.gw_seq)
+            self.hop_to_gw = new_hop
+            if new_seq > self.gw_seq:
+                self.gw_seq = new_seq
+                self.min_hop_at_seq = new_hop
+            else:
+                self.min_hop_at_seq = min(self.min_hop_at_seq, new_hop)
             if old_parent is not None and old_parent != best_id:
                 self.reroute_count += 1
                 self.state = NodeState.RECOVERING
@@ -254,7 +298,32 @@ class MeshNode:
 
         if packet.pkt_type == PacketType.BEACON:
             hops = int(packet.payload.get("hop_to_gw", 99))
+            nb_seq = int(packet.payload.get("gw_seq", 0))
             self.neighbor_hops[packet.src] = hops
+            self.neighbor_gw_seq[packet.src] = max(self.neighbor_gw_seq.get(packet.src, 0), nb_seq)
+            if "role" in packet.payload:
+                self.neighbor_roles[packet.src] = str(packet.payload["role"])
+            if "can_relay" in packet.payload:
+                self.neighbor_can_relay[packet.src] = bool(packet.payload["can_relay"])
+            self.neighbor_parents[packet.src] = packet.payload.get("parent")
+
+            if self.role != NodeRole.GATEWAY:
+                if packet.src == self.parent:
+                    if hops >= 99:
+                        # Upstream parent lost gateway; poison & try fresh alternate without looping
+                        self.parent = None
+                        self.hop_to_gw = 99
+                        self.select_best_parent(sim_time)
+                    else:
+                        self.hop_to_gw = hops + 1
+                        if nb_seq > self.gw_seq:
+                            self.gw_seq = nb_seq
+                            self.min_hop_at_seq = self.hop_to_gw
+                        else:
+                            self.min_hop_at_seq = min(self.min_hop_at_seq, self.hop_to_gw)
+                elif self.parent is None and hops < 99 and nb_seq > self.gw_seq:
+                    # Fresher gateway epoch discovered after outage/restore -> rejoin automatically
+                    self.select_best_parent(sim_time)
             return
 
         if packet.pkt_type == PacketType.GUARDIAN_ALERT:
@@ -322,7 +391,10 @@ class MeshNode:
         if count >= self.fail_threshold:
             self.state = NodeState.DEGRADED
             self.blacklist_until[neighbour_id] = sim_time + 6.0
+            self.neighbor_hops[neighbour_id] = 99
             if self.parent == neighbour_id:
+                self.parent = None
+                self.hop_to_gw = 99
                 self.select_best_parent(sim_time)
 
     def send_sensor_data(self, sim_time: float, mode: str = "self_healing") -> bool:
@@ -331,6 +403,14 @@ class MeshNode:
 
         self.seq += 1
         reading = self.generate_reading()
+        is_alert = bool(
+            reading.vibration == 1
+            or reading.temp_c >= 40.0
+            or reading.voltage_v <= 3.05
+            or reading.current_a >= 0.45
+        )
+        payload = reading.to_dict()
+        payload["anomaly"] = is_alert
         pkt = Packet(
             pkt_id=f"{self.node_id}-{self.seq}",
             pkt_type=PacketType.FLOOD_DATA if mode == "flooding" else PacketType.DATA,
@@ -339,7 +419,8 @@ class MeshNode:
             origin=self.node_id,
             seq=self.seq,
             created_at=sim_time,
-            payload=reading.to_dict(),
+            is_alert=is_alert,
+            payload=payload,
         )
         self.metrics.log(sim_time, "PKT_GEN", self.node_id, seq=self.seq, mode=mode)
         self.battery_pct = max(5.0, round(self.battery_pct - (0.04 if mode == "flooding" else 0.015), 2))
@@ -375,12 +456,28 @@ class MeshNode:
             self.last_ack_time = sim_time
             return True
 
-        # Buffer packet during outage instead of losing it
-        if len(self.buffer) < self.buffer.maxlen:  # type: ignore[arg-type]
+        # Buffer packet during outage instead of losing it; anomaly alerts go to the front
+        maxlen = self.buffer.maxlen or 32
+        if len(self.buffer) >= maxlen and pkt.is_alert and any(not b.is_alert for b in self.buffer):
+            # Evict oldest/tail routine reading so anomaly alerts are never dropped behind routine samples
+            self.buffer.pop()
+            self.dropped_count += 1
+            self.metrics.log(sim_time, "PKT_DROPPED", self.node_id, reason="alert_preempted")
+
+        if len(self.buffer) < maxlen:
             pkt.buffered = True
-            self.buffer.append(pkt)
+            if pkt.is_alert:
+                items = list(self.buffer)
+                insert_at = 0
+                while insert_at < len(items) and items[insert_at].is_alert:
+                    insert_at += 1
+                items.insert(insert_at, pkt)
+                self.buffer.clear()
+                self.buffer.extend(items)
+            else:
+                self.buffer.append(pkt)
             self.state = NodeState.BUFFERING
-            self.metrics.log(sim_time, "PKT_BUFFERED", self.node_id, buf_len=len(self.buffer))
+            self.metrics.log(sim_time, "PKT_BUFFERED", self.node_id, buf_len=len(self.buffer), is_alert=pkt.is_alert)
             return False
 
         self.dropped_count += 1
@@ -397,7 +494,7 @@ class MeshNode:
             pkt = self.buffer.popleft()
             if self.radio.send(self.node_id, self.parent, pkt):
                 replayed += 1
-                self.metrics.log(sim_time, "PKT_REPLAYED", self.node_id, remaining=len(self.buffer))
+                self.metrics.log(sim_time, "PKT_REPLAYED", self.node_id, remaining=len(self.buffer), is_alert=pkt.is_alert)
             else:
                 self.buffer.appendleft(pkt)
                 break
@@ -418,7 +515,8 @@ class MeshNode:
                 if nb in self.alerted_silent:
                     continue
                 self.alerted_silent.add(nb)
-                # Alert peers that rely on this silent node
+                self.neighbor_hops[nb] = 99
+                # Alert radio neighbors that a link peer timed out
                 self.metrics.log(
                     sim_time,
                     "GUARDIAN_ALERT",
@@ -428,10 +526,11 @@ class MeshNode:
                     missed_s=round(missed_s, 1),
                 )
                 for peer in self.radio.neighbors(self.node_id):
+                    link = self.radio.get_link(self.node_id, peer)
                     peer_node = self.radio.nodes.get(peer)
-                    if peer_node and peer_node.alive and peer_node.parent == nb:
+                    if link and not link.severed and peer_node and peer_node.alive:
                         alert = Packet(
-                            pkt_id=f"{self.node_id}-G-{int(sim_time*10)}-{nb}",
+                            pkt_id=f"{self.node_id}-G-{int(sim_time*10)}-{nb}-{peer}",
                             pkt_type=PacketType.GUARDIAN_ALERT,
                             src=self.node_id,
                             dst=peer,

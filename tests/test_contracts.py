@@ -143,3 +143,48 @@ def test_guardian_detects_failure_via_missed_beacon_timeout() -> None:
     alerts = [e for e in eng.metrics.events if e.event == "GUARDIAN_ALERT" and e.detail.get("detected") == "F1"]
     assert len(alerts) >= 1
     assert alerts[0].detail.get("reason") == "beacon_timeout"
+
+
+def test_gateway_down_has_no_routing_loops_and_recovers_via_gw_seq() -> None:
+    eng = MeshSimulationEngine()
+    eng.load_topology("substation", seed=42)
+    for _ in range(4):
+        eng.step()
+
+    assert eng.kill_node("GW") is True
+    for _ in range(6):
+        eng.step()
+
+    # Check zero cycles in parent pointers across all alive nodes
+    for nid, node in eng.nodes.items():
+        if not node.alive or node.role == NodeRole.GATEWAY:
+            continue
+        seen = {nid}
+        cur = node.parent
+        while cur is not None:
+            assert cur not in seen, f"Routing loop detected involving {nid} -> {cur}"
+            seen.add(cur)
+            cur = eng.nodes[cur].parent if cur in eng.nodes else None
+
+    assert eng.restore_node("GW") is True
+    before_replayed = eng.metrics.packets_replayed
+    for _ in range(6):
+        eng.step()
+    assert eng.metrics.packets_replayed > before_replayed
+    assert eng.nodes["GW"].gw_seq >= 2
+
+
+def test_anomaly_alerts_replay_from_front_of_buffer() -> None:
+    eng = MeshSimulationEngine()
+    eng.load_topology("small_mesh", seed=42)
+    f1 = eng.nodes["F1"]
+    assert eng.kill_node("GW") is True
+
+    routine = Packet(pkt_id="R-1", pkt_type=PacketType.DATA, src="S1", dst="F1", origin="S1", seq=1, is_alert=False)
+    alert = Packet(pkt_id="A-1", pkt_type=PacketType.DATA, src="S1", dst="F1", origin="S1", seq=2, is_alert=True)
+    f1.forward_packet(routine, sim_time=1.0)
+    f1.forward_packet(alert, sim_time=2.0)
+
+    assert len(f1.buffer) == 2
+    assert f1.buffer[0].pkt_id == "A-1"
+    assert f1.buffer[1].pkt_id == "R-1"
