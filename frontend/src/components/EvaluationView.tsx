@@ -269,7 +269,7 @@ export const EvaluationView: React.FC<EvaluationViewProps> = ({
       <div className="two-col">
         <div className="zed-panel">
           <div className="zed-panel-head">
-            <span>Live 3-Way Routing Benchmark (F1 Fail + Noise)</span>
+            <span>Live 3-Way Routing Benchmark ({state?.topology ?? "substation"} · Stage 5 RF)</span>
             <button
               type="button"
               className="btn primary"

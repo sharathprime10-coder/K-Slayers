@@ -18,7 +18,7 @@ export const OverviewStrip: React.FC<OverviewStripProps> = ({ state }) => {
   const queuedNow = nodes.reduce((acc, n) => acc + n.buffer_len, 0);
 
   const pdrDisplay =
-    !m || m.packets_generated === 0 ? "Not measured" : `${m.pdr_pct}%`;
+    !m || m.packets_generated === 0 ? "—" : `${m.pdr_pct}%`;
   const pdrCls =
     !m || m.packets_generated === 0
       ? ""
@@ -29,9 +29,7 @@ export const OverviewStrip: React.FC<OverviewStripProps> = ({ state }) => {
           : "status-crit";
 
   const latencyDisplay =
-    !m || m.packets_delivered === 0 ? "Not measured" : `${m.avg_latency_s}s`;
-  const hopsSub =
-    !m || m.packets_delivered === 0 ? "No deliveries yet" : `avg ${m.avg_hops} hops`;
+    !m || m.packets_delivered === 0 ? "—" : `${m.avg_latency_s}s`;
 
   const history = (state?.history ?? []).slice(-28);
   const sparkPoints = history.length
@@ -45,10 +43,10 @@ export const OverviewStrip: React.FC<OverviewStripProps> = ({ state }) => {
     : "";
 
   return (
-    <section className="overview-strip" aria-label="Central system overview">
-      <div className={`ov-cell status-${health.level === "muted" ? "warn" : health.level}`}>
-        <div className="ov-label">System Health</div>
-        <div className="ov-value" style={{ fontSize: 17 }}>
+    <section className="overview-strip" aria-label="Network health and key performance indicators">
+      <div className={`ov-cell ov-health status-${health.level}`}>
+        <div className="ov-label">Network health</div>
+        <div className="ov-value">
           {health.label.toUpperCase()}
         </div>
         <div className="ov-sub" title={health.reason}>
@@ -56,22 +54,18 @@ export const OverviewStrip: React.FC<OverviewStripProps> = ({ state }) => {
         </div>
       </div>
 
-      <div
-        className={`ov-cell ${
-          !state ? "" : deadCount === 0 ? "status-ok" : nodes.some((n) => n.role === "gateway" && !n.alive) ? "status-crit" : "status-warn"
-        }`}
-      >
-        <div className="ov-label">Active Nodes</div>
-        <div className="ov-value">{state ? `${aliveCount} / ${totalCount}` : "Unavailable"}</div>
-        <div className="ov-sub">{state ? `${state.mode} · ${state.topology}` : "Waiting telemetry"}</div>
+      <div className={`ov-cell ${!state ? "" : deadCount === 0 ? "status-ok" : "status-warn"}`}>
+        <div className="ov-label">Nodes online</div>
+        <div className="ov-value">{state ? `${aliveCount} / ${totalCount}` : "—"}</div>
+        <div className="ov-sub">{state ? `${deadCount} offline` : "Waiting for telemetry"}</div>
       </div>
 
       <div className={`ov-cell ${pdrCls}`}>
-        <div className="ov-label">Packet Delivery</div>
+        <div className="ov-label">Delivery success</div>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
           <div className="ov-value">{pdrDisplay}</div>
           {sparkPoints && (
-            <svg width="80" height="22" viewBox="0 0 80 22" aria-label="Recent PDR sparkline">
+            <svg width="80" height="22" viewBox="0 0 80 22" aria-hidden="true">
               <polyline
                 fill="none"
                 stroke={
@@ -84,27 +78,23 @@ export const OverviewStrip: React.FC<OverviewStripProps> = ({ state }) => {
           )}
         </div>
         <div className="ov-sub">
-          {m ? `${m.packets_delivered} / ${m.packets_generated} delivered` : "No samples"}
+          {!m || m.packets_generated === 0
+            ? "No packets sent yet"
+            : `${m.packets_delivered} of ${m.packets_generated} packets`}
         </div>
       </div>
 
       <div className={`ov-cell ${impairedCount > 0 ? "status-warn" : m ? "status-ok" : ""}`}>
-        <div className="ov-label">Link Failures</div>
-        <div className="ov-value">{m ? m.link_failures : "—"}</div>
-        <div className="ov-sub">
-          {state ? `${impairedCount} impaired now` : "Unavailable"}
-        </div>
+        <div className="ov-label">Links needing attention</div>
+        <div className="ov-value">{state ? impairedCount : "—"}</div>
+        <div className="ov-sub">{m ? `${m.link_failures} failed transmissions this run` : "Unavailable"}</div>
       </div>
 
-      <div
-        className={`ov-cell ${
-          m && m.packets_dropped > 0 ? "status-warn" : queuedNow > 0 ? "status-warn" : ""
-        }`}
-      >
-        <div className="ov-label">Latency &amp; Queue</div>
+      <div className={`ov-cell ${queuedNow > 0 || (m?.packets_dropped ?? 0) > 0 ? "status-warn" : ""}`}>
+        <div className="ov-label">Average delivery time</div>
         <div className="ov-value">{latencyDisplay}</div>
         <div className="ov-sub">
-          {m ? `${hopsSub} · ${queuedNow} q / ${m.packets_dropped} drop` : "Unavailable"}
+          {m ? `${queuedNow} waiting · ${m.packets_dropped} dropped` : "Unavailable"}
         </div>
       </div>
     </section>

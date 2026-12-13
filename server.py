@@ -6,11 +6,13 @@ import json
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from sim.engine import MeshSimulationEngine
 
@@ -66,10 +68,39 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="K-Slayers Self-Healing Mesh Ops API", version="1.0.0", lifespan=lifespan)
+app.add_middleware(
+    TrustedHostMiddleware,
+    allowed_hosts=["127.0.0.1", "localhost"],
+)
+
+
+def _origin_matches(origin: Optional[str], scheme: str, host: str) -> bool:
+    if not origin or not host:
+        return False
+    try:
+        parsed = urlsplit(origin)
+        return (
+            parsed.scheme.lower() == scheme.lower()
+            and parsed.netloc.lower() == host.lower()
+            and parsed.path in ("", "/")
+            and not parsed.query
+            and not parsed.fragment
+            and parsed.username is None
+            and parsed.password is None
+        )
+    except ValueError:
+        return False
 
 
 @app.middleware("http")
 async def _no_cache_static(request: Request, call_next):
+    if request.method in {"POST", "PUT", "PATCH", "DELETE"} and not _origin_matches(
+        request.headers.get("origin"),
+        request.url.scheme,
+        request.headers.get("host", ""),
+    ):
+        return PlainTextResponse("Same-origin request required", status_code=403)
+
     response = await call_next(request)
     if request.url.path == "/" or request.url.path.startswith("/static/"):
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
@@ -150,8 +181,8 @@ async def set_mode(body: ModeBody) -> Dict[str, Any]:
 
 @app.post("/api/topology")
 async def set_topology(body: TopologyBody) -> Dict[str, Any]:
-    if body.topology not in ("small_mesh", "demo", "substation", "medium", "scale60", "scale100"):
-        raise HTTPException(status_code=400, detail="topology must be small_mesh|demo|substation|medium|scale60|scale100")
+    if body.topology not in ("small_mesh", "espnow_mesh", "demo", "substation", "medium", "scale60", "scale100"):
+        raise HTTPException(status_code=400, detail="topology must be small_mesh|espnow_mesh|demo|substation|medium|scale60|scale100")
     engine.load_topology(body.topology, seed=body.seed)
     await _broadcast_now()
     return engine.get_state()
@@ -314,6 +345,11 @@ async def mcp_config() -> Dict[str, Any]:
 
 @app.websocket("/ws")
 async def websocket_endpoint(ws: WebSocket) -> None:
+    scheme = "https" if ws.url.scheme == "wss" else "http"
+    if not _origin_matches(ws.headers.get("origin"), scheme, ws.headers.get("host", "")):
+        await ws.close(code=1008)
+        return
+
     await ws.accept()
     clients.add(ws)
     try:

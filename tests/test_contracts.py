@@ -102,3 +102,44 @@ def test_small_mesh_level_by_level_accuracy_and_reroute() -> None:
         assert eng.nodes[f"S{i}"].parent == "F2"
         assert eng.nodes[f"S{i}"].last_reading is not None
     assert eng.metrics.pdr >= 85.0
+
+    # Sever both guardian links to S1 -> S1 heals peer-to-peer through S2
+    eng.toggle_link("S1", "F1", action="sever")
+    eng.toggle_link("S1", "F2", action="sever")
+    for _ in range(5):
+        eng.step()
+    assert eng.nodes["S1"].parent in ("S2", "S5")
+    assert eng.nodes["S1"].hop_to_gw < 99
+
+
+def test_espnow_mesh_5_node_loop_and_peer_reroute() -> None:
+    eng = MeshSimulationEngine()
+    eng.load_topology("espnow_mesh", seed=42)
+    assert len(eng.nodes) == 5
+    for a, b in (("GW", "S1"), ("GW", "S2"), ("S1", "S2"), ("S1", "S3"), ("S2", "S4"), ("S3", "S4"), ("S1", "S4"), ("S2", "S3")):
+        assert eng.radio.get_link(a, b) is not None
+
+    for _ in range(6):
+        eng.step()
+    assert eng.metrics.packets_delivered > 0
+
+    # Lose S1 direct uplink to GW -> S1 self-heals peer-to-peer through S2
+    eng.toggle_link("GW", "S1", action="sever")
+    for _ in range(6):
+        eng.step()
+    assert eng.nodes["S1"].parent == "S2"
+    assert eng.nodes["S1"].hop_to_gw == 2
+
+
+def test_guardian_detects_failure_via_missed_beacon_timeout() -> None:
+    eng = MeshSimulationEngine()
+    eng.load_topology("small_mesh", seed=42)
+    # Suppress beacons briefly by killing F1; F2 must wait for missed-beacon timeout (not instant tick 1)
+    assert eng.kill_node("F1") is True
+    eng.step()
+    assert eng.metrics.guardian_alerts == 0
+    for _ in range(5):
+        eng.step()
+    alerts = [e for e in eng.metrics.events if e.event == "GUARDIAN_ALERT" and e.detail.get("detected") == "F1"]
+    assert len(alerts) >= 1
+    assert alerts[0].detail.get("reason") == "beacon_timeout"

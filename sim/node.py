@@ -47,9 +47,15 @@ class MeshNode:
         buffer_capacity: int = 32,
         fail_threshold: int = 2,
         seed: int = 0,
+        can_relay: Optional[bool] = None,
     ) -> None:
         self.node_id = node_id
         self.role = role
+        self.can_relay: bool = (
+            role in (NodeRole.FORWARDER, NodeRole.GUARDIAN)
+            if can_relay is None
+            else bool(can_relay)
+        )
         self.x = x
         self.y = y
         self.radio = radio
@@ -69,6 +75,8 @@ class MeshNode:
         self.neighbor_hops: Dict[str, int] = {}
         self.blacklist_until: Dict[str, float] = {}
         self.last_heard: Dict[str, float] = {}
+        self.alerted_silent: Set[str] = set()
+        self.beacon_timeout_s: float = 3.5
         self.seen_flood_ids: Deque[str] = deque(maxlen=250)
 
         self.buffer: Deque[Packet] = deque(maxlen=buffer_capacity)
@@ -102,6 +110,8 @@ class MeshNode:
         self.state = NodeState.RECOVERING if self.role != NodeRole.GATEWAY else NodeState.HEALTHY
         self.neighbor_failures.clear()
         self.blacklist_until.clear()
+        self.alerted_silent.clear()
+        self.last_heard.clear()
         self.hop_to_gw = 0 if self.role == NodeRole.GATEWAY else 99
         self.metrics.log(sim_time, "REJOIN", self.node_id, role=self.role.value)
 
@@ -151,14 +161,23 @@ class MeshNode:
                 link = self.radio.get_link(self.node_id, nb)
                 if not nb_node or not nb_node.alive or not link or link.severed:
                     continue
-                # Leaf sensors never act as upstream transit routers
-                if nb_node.role == NodeRole.SENSOR:
+                # Leaf sensors only act as transit routers when explicitly relay-enabled
+                if nb_node.role != NodeRole.GATEWAY and not getattr(nb_node, "can_relay", False):
                     continue
                 nb_hop = self.neighbor_hops.get(nb, nb_node.hop_to_gw)
                 if nb_hop >= 99:
                     continue
-                # Prevent 2-node loops
-                if nb_node.parent == self.node_id:
+                # Prevent routing cycles of any length
+                cur = nb_node
+                seen_ids = {self.node_id}
+                has_cycle = False
+                while cur is not None:
+                    if cur.node_id in seen_ids:
+                        has_cycle = True
+                        break
+                    seen_ids.add(cur.node_id)
+                    cur = self.radio.nodes.get(cur.parent) if cur.parent else None
+                if has_cycle:
                     continue
                 if not ignore_blacklist:
                     if self.hop_to_gw < 99 and nb_hop >= self.hop_to_gw and self.parent is not None:
@@ -195,6 +214,8 @@ class MeshNode:
                 cost = (nb_hop + 1) * 1.8 + loss * 6.0 + rssi_penalty + fail_penalty + ml_penalty
                 if nb_node.role == NodeRole.GUARDIAN:
                     cost -= 0.35
+                elif nb_node.role == NodeRole.SENSOR:
+                    cost += 1.2
 
                 if cost < best_cost:
                     best_cost = cost
@@ -229,6 +250,7 @@ class MeshNode:
             return
         sim_time = self.radio.sim_time
         self.last_heard[packet.src] = sim_time
+        self.alerted_silent.discard(packet.src)
 
         if packet.pkt_type == PacketType.BEACON:
             hops = int(packet.payload.get("hop_to_gw", 99))
@@ -384,14 +406,27 @@ class MeshNode:
         return replayed
 
     def guardian_patrol(self, sim_time: float) -> None:
-        """Guardian role watches neighbors for silence and broadcasts alerts."""
+        """Guardian watches neighbors via missed-beacon timeout (no direct alive oracle)."""
         if not self.alive or self.role != NodeRole.GUARDIAN:
             return
         for nb in self.radio.neighbors(self.node_id):
-            nb_node = self.radio.nodes.get(nb)
-            if nb_node and not nb_node.alive:
-                # Alert peers that rely on this node
-                self.metrics.log(sim_time, "GUARDIAN_ALERT", self.node_id, detected=nb)
+            last_seen = self.last_heard.get(nb)
+            if last_seen is None:
+                continue
+            missed_s = sim_time - last_seen
+            if missed_s >= self.beacon_timeout_s:
+                if nb in self.alerted_silent:
+                    continue
+                self.alerted_silent.add(nb)
+                # Alert peers that rely on this silent node
+                self.metrics.log(
+                    sim_time,
+                    "GUARDIAN_ALERT",
+                    self.node_id,
+                    detected=nb,
+                    reason="beacon_timeout",
+                    missed_s=round(missed_s, 1),
+                )
                 for peer in self.radio.neighbors(self.node_id):
                     peer_node = self.radio.nodes.get(peer)
                     if peer_node and peer_node.alive and peer_node.parent == nb:

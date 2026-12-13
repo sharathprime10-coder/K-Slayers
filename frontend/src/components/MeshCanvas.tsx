@@ -55,6 +55,50 @@ function distToSegment(px: number, py: number, x1: number, y1: number, x2: numbe
   return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
 }
 
+function getEdgeControlPoint(
+  pa: CanvasNodePos,
+  pb: CanvasNodePos,
+  positions: CanvasNodePos[],
+  dense: boolean,
+): { cx: number; cy: number } | null {
+  if (dense || Math.abs(pa.cy - pb.cy) >= 6) return null;
+  const minX = Math.min(pa.cx, pb.cx);
+  const maxX = Math.max(pa.cx, pb.cx);
+  const blocked = positions.some(
+    (p) =>
+      p.node.id !== pa.node.id &&
+      p.node.id !== pb.node.id &&
+      Math.abs(p.cy - pa.cy) < 20 &&
+      p.cx > minX &&
+      p.cx < maxX,
+  );
+  if (!blocked) return null;
+  return { cx: (pa.cx + pb.cx) / 2, cy: pa.cy + 46 };
+}
+
+function distToEdge(
+  px: number,
+  py: number,
+  pa: CanvasNodePos,
+  pb: CanvasNodePos,
+  ctrl: { cx: number; cy: number } | null,
+): number {
+  if (!ctrl) return distToSegment(px, py, pa.cx, pa.cy, pb.cx, pb.cy);
+  let minD = Infinity;
+  let prevX = pa.cx;
+  let prevY = pa.cy;
+  for (let i = 1; i <= 12; i += 1) {
+    const t = i / 12;
+    const omt = 1 - t;
+    const x = omt * omt * pa.cx + 2 * omt * t * ctrl.cx + t * t * pb.cx;
+    const y = omt * omt * pa.cy + 2 * omt * t * ctrl.cy + t * t * pb.cy;
+    minD = Math.min(minD, distToSegment(px, py, prevX, prevY, x, y));
+    prevX = x;
+    prevY = y;
+  }
+  return minD;
+}
+
 export const MeshCanvas: React.FC<MeshCanvasProps> = ({
   state,
   selection,
@@ -68,7 +112,7 @@ export const MeshCanvas: React.FC<MeshCanvasProps> = ({
   const hoverRef = useRef<HoverTarget | null>(null);
   const [showStandby, setShowStandby] = useState(true);
   const showStandbyRef = useRef(true);
-  const [hoverLabel, setHoverLabel] = useState<string>("Click node or link to inspect · trigger faults");
+  const [hoverLabel, setHoverLabel] = useState<string>("Select a node or link to inspect");
 
   stateRef.current = state;
   selectionRef.current = selection;
@@ -138,6 +182,7 @@ export const MeshCanvas: React.FC<MeshCanvasProps> = ({
     let rafId = 0;
     let width = box.clientWidth || 760;
     let height = box.clientHeight || 400;
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -209,9 +254,11 @@ export const MeshCanvas: React.FC<MeshCanvasProps> = ({
           ctx.setLineDash([]);
 
           const label =
-            yLevels.length === 3 && idx === 2
-              ? "LEVEL 2 · SENSORS"
-              : tierNames[idx] ?? `TIER ${idx}`;
+            s.topology === "espnow_mesh"
+              ? ["LEVEL 0 · GATEWAY", "LEVEL 1 · SUBSTATION 1 & 2 (UPLINK + PEER)", "LEVEL 2 · SUBSTATION 3 & 4 (PEER LOOP)"][idx] ?? `TIER ${idx}`
+              : yLevels.length === 3 && idx === 2
+                ? "LEVEL 2 · SENSORS"
+                : tierNames[idx] ?? `TIER ${idx}`;
           ctx.fillStyle = "rgba(139, 148, 158, 0.62)";
           ctx.fillText(label, 12, yl - 8);
         });
@@ -268,20 +315,26 @@ export const MeshCanvas: React.FC<MeshCanvasProps> = ({
           if (!link.severed && !link.degraded) stroke = "#e6edf3";
         }
 
+        const ctrl = getEdgeControlPoint(pa, pb, positions, dense);
+
         ctx.save();
         ctx.strokeStyle = stroke;
         ctx.lineWidth = lw;
         ctx.setLineDash(dash);
         ctx.beginPath();
         ctx.moveTo(pa.cx, pa.cy);
-        ctx.lineTo(pb.cx, pb.cy);
+        if (ctrl) {
+          ctx.quadraticCurveTo(ctrl.cx, ctrl.cy, pb.cx, pb.cy);
+        } else {
+          ctx.lineTo(pb.cx, pb.cy);
+        }
         ctx.stroke();
         ctx.restore();
 
         // Telemetry pill on active, degraded, severed, selected, or hovered links (non-dense)
         if (!dense && (active || link.degraded || link.severed || selected || hovered)) {
-          const mx = (pa.cx + pb.cx) / 2;
-          const my = (pa.cy + pb.cy) / 2;
+          const mx = ctrl ? 0.25 * pa.cx + 0.5 * ctrl.cx + 0.25 * pb.cx : (pa.cx + pb.cx) / 2;
+          const my = ctrl ? 0.25 * pa.cy + 0.5 * ctrl.cy + 0.25 * pb.cy : (pa.cy + pb.cy) / 2;
           const txt = link.severed
             ? "SEVERED"
             : `${Math.round(link.rssi)}dBm · ${Math.round(link.loss * 100)}%`;
@@ -308,7 +361,7 @@ export const MeshCanvas: React.FC<MeshCanvasProps> = ({
       }
 
       // Draw in-flight packet pulses cleanly along links
-      const activePkts = s.in_flight.slice(-30);
+      const activePkts = reduceMotion ? [] : s.in_flight.slice(-30);
       const seenKeys = new Set<string>();
       activePkts.forEach((pkt, idx) => {
         const pSrc = posMap.get(pkt.src);
@@ -473,7 +526,7 @@ export const MeshCanvas: React.FC<MeshCanvasProps> = ({
       const pa = posMap.get(link.a);
       const pb = posMap.get(link.b);
       if (!pa || !pb) continue;
-      const d = distToSegment(x, y, pa.cx, pa.cy, pb.cx, pb.cy);
+      const d = distToEdge(x, y, pa, pb, getEdgeControlPoint(pa, pb, positions, s.nodes.length > 25));
       if (d <= 8 && (!best || d < best.d)) {
         best = { d, link };
       }
@@ -502,7 +555,7 @@ export const MeshCanvas: React.FC<MeshCanvasProps> = ({
           : "Mesh RF link"
       );
     } else {
-      setHoverLabel("Click node or link to inspect · trigger faults");
+      setHoverLabel("Select a node or link to inspect");
     }
   };
 
@@ -521,7 +574,7 @@ export const MeshCanvas: React.FC<MeshCanvasProps> = ({
     <div className="zed-panel">
       <div className="zed-panel-head">
         <div>
-          <span className="zed-panel-title">Schematic Mesh Topology</span>
+          <h2 className="zed-panel-title">Network topology</h2>
           <span
             style={{
               marginLeft: 10,
@@ -557,47 +610,57 @@ export const MeshCanvas: React.FC<MeshCanvasProps> = ({
         </div>
       </div>
 
-      <div className="zed-panel-subbar" role="group" aria-label="Supported fault injection scenarios">
-        <div className="topbar-group">
-          <span style={{ fontSize: 10.5, fontWeight: 700, color: "var(--text-dim)", marginRight: 2 }}>
-            SCENARIOS
-          </span>
-          <button type="button" className="btn danger" onClick={() => onTriggerScenario("kill_f1")}>
-            <Skull size={12} /> Kill F1
-          </button>
-          <button type="button" className="btn ok" onClick={() => onTriggerScenario("restore_f1")}>
-            <RotateCcw size={12} /> Restore F1
-          </button>
-          <button
-            type="button"
-            className="btn danger"
-            onClick={() => {
-              if (window.confirm("Take Gateway (GW) offline? Downstream nodes will buffer packets locally until recovery.")) {
-                onTriggerScenario("gw_down");
-              }
-            }}
-          >
-            <WifiOff size={12} /> GW Down
-          </button>
-          <button type="button" className="btn warn" onClick={() => onTriggerScenario("storm")}>
-            <Zap size={12} /> RF Storm
-          </button>
-          <button type="button" className="btn" onClick={() => onTriggerScenario("clear")}>
-            <ShieldAlert size={12} /> Clear Faults
-          </button>
-        </div>
-        <span style={{ fontFamily: "var(--mono)", fontSize: 11, color: "var(--text-dim)" }}>
-          noise: {state ? `${Math.round(state.global_noise * 100)}%` : "—"}
+      <div className="zed-panel-subbar scenario-bar">
+        <details className="scenario-disclosure">
+          <summary className="scenario-summary">
+            <span className="scenario-title"><ShieldAlert size={14} aria-hidden="true" /> Test a network fault</span>
+            <span className="scenario-active">
+              {state?.active_scenario ? `Active: ${state.active_scenario.replace(/_/g, " ")}` : "No active scenario"}
+            </span>
+          </summary>
+          <div className="scenario-actions" role="group" aria-label="Fault injection scenarios">
+            <button type="button" className="btn danger" onClick={() => onTriggerScenario("kill_f1")}>
+              <Skull size={13} aria-hidden="true" /> Take F1 offline
+            </button>
+            <button type="button" className="btn ok" onClick={() => onTriggerScenario("restore_f1")}>
+              <RotateCcw size={13} aria-hidden="true" /> Restore F1
+            </button>
+            <button
+              type="button"
+              className="btn danger"
+              onClick={() => {
+                if (window.confirm("Take the gateway offline? Nodes will buffer packets until it is restored.")) {
+                  onTriggerScenario("gateway_down");
+                }
+              }}
+            >
+              <WifiOff size={13} aria-hidden="true" /> Gateway down
+            </button>
+            <button type="button" className="btn ok" onClick={() => onTriggerScenario("restore_gateway")}>
+              <RotateCcw size={13} aria-hidden="true" /> Restore gateway
+            </button>
+            <button type="button" className="btn warn" onClick={() => onTriggerScenario("storm")}>
+              <Zap size={13} aria-hidden="true" /> Add RF interference
+            </button>
+            <button type="button" className="btn" onClick={() => onTriggerScenario("clear_storm")}>
+              <ShieldAlert size={13} aria-hidden="true" /> Heal links / clear storm
+            </button>
+          </div>
+        </details>
+        <span className="noise-readout">
+          Simulated RF noise <strong>{state ? `${Math.round(state.global_noise * 100)}%` : "—"}</strong>
         </span>
       </div>
 
       <div ref={boxRef} className="mesh-canvas-box">
         <canvas
           ref={canvasRef}
+          aria-label="Network topology diagram. Click a node or link to inspect it; the node inventory below also supports keyboard selection."
+          role="img"
           onMouseMove={handleMouseMove}
           onMouseLeave={() => {
             hoverRef.current = null;
-            setHoverLabel("Click node or link to inspect · trigger faults");
+            setHoverLabel("Select a node or link to inspect");
           }}
           onClick={handleClick}
           style={{ display: "block", cursor: hoverRef.current ? "pointer" : "crosshair" }}

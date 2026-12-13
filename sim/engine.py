@@ -22,7 +22,7 @@ class MeshSimulationEngine:
         self.nodes: Dict[str, MeshNode] = {}
 
         self.mode: str = "self_healing"   # flooding | self_healing | ml_assisted
-        self.topology: str = "demo"       # small_mesh | demo | substation | medium | scale60 | scale100
+        self.topology: str = "demo"       # small_mesh | espnow_mesh | demo | substation | medium | scale60 | scale100
         self.ml_backend: str = "legacy_sgd"
         self.advisory_predictor: Any = None
         self.running: bool = True
@@ -34,7 +34,15 @@ class MeshSimulationEngine:
 
         self.load_topology("demo")
 
-    def _add_node(self, node_id: str, role: NodeRole, x: float, y: float, seed: int = 0) -> MeshNode:
+    def _add_node(
+        self,
+        node_id: str,
+        role: NodeRole,
+        x: float,
+        y: float,
+        seed: int = 0,
+        can_relay: Optional[bool] = None,
+    ) -> MeshNode:
         node = MeshNode(
             node_id=node_id,
             role=role,
@@ -43,6 +51,7 @@ class MeshSimulationEngine:
             radio=self.radio,
             metrics=self.metrics,
             seed=seed,
+            can_relay=can_relay,
         )
         if self.ml_backend == "stage5_rf" and self.advisory_predictor is not None:
             node.ml_predict_fn = self.advisory_predictor.simulator_risk_hook
@@ -81,18 +90,19 @@ class MeshSimulationEngine:
                 self._add_node("S5", NodeRole.SENSOR, 350, 425, seed=10)
                 self.radio.build_links_from_positions()
             elif topology == "small_mesh":
-                # Hackathon-focused 8-node, 3-level mesh (2 hops max) for maximum reliability & clarity:
-                # Level 0: GW | Level 1: F1, F2 (Guardians/Forwarders) | Level 2: S1..S5 (Sensors)
+                # Hackathon-focused 8-node, 3-level mesh with peer loop links for self-healing redundancy:
+                # Level 0: GW | Level 1: F1 <-> F2 | Level 2: S1 <-> S2 <-> S3 <-> S4 <-> S5 <-> S1 loop
                 self.radio.radio_range = 460.0
                 self._add_node("GW", NodeRole.GATEWAY, 480, 80, seed=1)
                 self._add_node("F1", NodeRole.GUARDIAN, 300, 235, seed=2)
                 self._add_node("F2", NodeRole.GUARDIAN, 660, 235, seed=3)
 
                 for idx, (sid, sx) in enumerate([("S1", 140), ("S2", 310), ("S3", 480), ("S4", 650), ("S5", 820)], start=4):
-                    self._add_node(sid, NodeRole.SENSOR, sx, 405, seed=idx)
+                    self._add_node(sid, NodeRole.SENSOR, sx, 405, seed=idx, can_relay=True)
 
                 self.radio.add_link("GW", "F1", rssi=-48.0, base_loss=0.01)
                 self.radio.add_link("GW", "F2", rssi=-48.0, base_loss=0.01)
+                self.radio.add_link("F1", "F2", rssi=-54.0, base_loss=0.01)
 
                 for sid in ("S1", "S2", "S3"):
                     self.radio.add_link(sid, "F1", rssi=-52.0, base_loss=0.01)
@@ -100,6 +110,28 @@ class MeshSimulationEngine:
                 for sid in ("S4", "S5"):
                     self.radio.add_link(sid, "F2", rssi=-52.0, base_loss=0.01)
                     self.radio.add_link(sid, "F1", rssi=-62.0, base_loss=0.02)
+
+                # Closed peer-to-peer sensor loop (S1 <-> S2 <-> S3 <-> S4 <-> S5 <-> S1)
+                for a, b in (("S1", "S2"), ("S2", "S3"), ("S3", "S4"), ("S4", "S5"), ("S5", "S1")):
+                    self.radio.add_link(a, b, rssi=-56.0, base_loss=0.01)
+            elif topology == "espnow_mesh":
+                # 5-node ESP-NOW substation peer loop (GW + S1..S4 full loop + diagonals)
+                self.radio.radio_range = 520.0
+                self._add_node("GW", NodeRole.GATEWAY, 480, 75, seed=1)
+                self._add_node("S1", NodeRole.SENSOR, 260, 210, seed=2, can_relay=True)
+                self._add_node("S2", NodeRole.SENSOR, 700, 210, seed=3, can_relay=True)
+                self._add_node("S3", NodeRole.SENSOR, 260, 395, seed=4, can_relay=True)
+                self._add_node("S4", NodeRole.SENSOR, 700, 395, seed=5, can_relay=True)
+
+                # Direct gateway uplinks
+                self.radio.add_link("GW", "S1", rssi=-48.0, base_loss=0.01)
+                self.radio.add_link("GW", "S2", rssi=-48.0, base_loss=0.01)
+                # Inter-substation square ring loop
+                for a, b in (("S1", "S2"), ("S1", "S3"), ("S2", "S4"), ("S3", "S4")):
+                    self.radio.add_link(a, b, rssi=-52.0, base_loss=0.01)
+                # Diagonal alternate forwarding paths
+                for a, b in (("S1", "S4"), ("S2", "S3")):
+                    self.radio.add_link(a, b, rssi=-60.0, base_loss=0.02)
             elif topology == "substation":
                 # Exact 17-node Substation Monitoring topology from architecture diagram:
                 # GW; F1 & F2 (Guardian Nodes); F3 & F4 (Regular Forwarders);
@@ -167,6 +199,8 @@ class MeshSimulationEngine:
                 self.radio.build_links_from_positions()
 
             self._converge_routes(rounds=6)
+            for node in self.nodes.values():
+                node.advertise_route(self.sim_time)
 
     def _converge_routes(self, rounds: int = 4) -> None:
         """Compute acyclic shortest-hop distance from alive gateways, then let each node pick best parent."""
@@ -192,7 +226,7 @@ class MeshSimulationEngine:
                 nb.neighbor_hops[cur_id] = cur.hop_to_gw
                 if cur.hop_to_gw + 1 < nb.hop_to_gw:
                     nb.hop_to_gw = cur.hop_to_gw + 1
-                    if nb.role != NodeRole.SENSOR:
+                    if nb.can_relay:
                         q.append(nb_id)
 
         for node in self.nodes.values():
@@ -409,21 +443,27 @@ class MeshSimulationEngine:
         results = {}
         saved_topo = self.topology
         saved_mode = self.mode
+        bench_topo = saved_topo if saved_topo in ("substation", "small_mesh", "espnow_mesh", "demo") else "substation"
         for test_mode in ("flooding", "self_healing", "ml_assisted"):
             bench = MeshSimulationEngine()
             bench.ml = self.ml
-            bench.load_topology("demo", seed=77)
+            bench.load_topology(bench_topo, seed=77)
+            if test_mode == "ml_assisted":
+                bench.enable_stage5_rf(True, model_name="random_forest")
             bench.set_mode(test_mode)
+            fault_node = "F1" if "F1" in bench.nodes else ("S1" if "S1" in bench.nodes else None)
+            if "F1" in bench.nodes and "F3" in bench.nodes:
+                bench.schedule_link_degradation("F1", "F3", start_tick=3, duration_ticks=5, target_loss=0.65, rssi_drop_dbm=20.0, recover_tick=24)
+            elif "S2" in bench.nodes and "F2" in bench.nodes:
+                bench.schedule_link_degradation("S2", "F2", start_tick=3, duration_ticks=5, target_loss=0.65, rssi_drop_dbm=20.0, recover_tick=24)
             for t in range(ticks):
-                if t == 10:
-                    bench.kill_node("F1")
-                if t == 15:
-                    bench.toggle_link("S2", "F2", action="degrade")
-                if t == 24:
-                    bench.restore_node("F1")
+                if t == 10 and fault_node:
+                    bench.kill_node(fault_node)
+                if t == 24 and fault_node:
+                    bench.restore_node(fault_node)
                 bench.step()
             results[test_mode] = bench.metrics.summary()
-        return {"topology": saved_topo, "previous_mode": saved_mode, "ticks": ticks, "comparison": results}
+        return {"topology": bench_topo, "previous_mode": saved_mode, "ticks": ticks, "comparison": results}
 
     def get_state(self) -> Dict[str, Any]:
         with self.lock:

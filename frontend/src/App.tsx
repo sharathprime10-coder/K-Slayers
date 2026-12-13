@@ -140,6 +140,7 @@ export const App: React.FC = () => {
 
   return (
     <div className="workbench">
+      <a className="skip-link" href="#main-content">Skip to main content</a>
       <Sidebar activeTab={activeTab} onSelectTab={setActiveTab} state={state} />
 
       <div className="main-pane">
@@ -153,7 +154,7 @@ export const App: React.FC = () => {
           onChangeMode={(m) => void handleChangeMode(m)}
         />
 
-        <main className="pane-body">
+        <main className="pane-body" id="main-content">
           {connAlert && (
             <div className={`alert-strip ${connAlert.cls}`} role="status">
               <span>{connAlert.msg}</span>
@@ -171,6 +172,17 @@ export const App: React.FC = () => {
 
           {activeTab === "operations" && (
             <>
+              <div className="page-intro">
+                <div>
+                  <p className="eyebrow">NETWORK OPERATIONS</p>
+                  <h1>Mesh operations</h1>
+                  <p className="page-description">
+                    Monitor network health, inspect faults, and follow recovery. All readings are generated;
+                    no field equipment is connected.
+                  </p>
+                </div>
+                <span className="prototype-badge">LOCAL-ONLY PROTOTYPE</span>
+              </div>
               <OverviewStrip state={state} />
               <div className="mesh-workbench">
                 <MeshCanvas

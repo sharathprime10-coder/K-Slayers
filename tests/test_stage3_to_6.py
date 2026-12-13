@@ -182,19 +182,20 @@ def test_server_stage5_rf_and_substation_endpoints() -> None:
     from fastapi.testclient import TestClient
     from server import app
 
-    client = TestClient(app)
+    client = TestClient(app, base_url="http://127.0.0.1")
+    local_origin = {"origin": "http://127.0.0.1"}
     s = client.get("/api/state")
     assert s.status_code == 200
     assert s.json()["ml_backend"] == "stage5_rf"
     assert s.json()["topology"] == "small_mesh"
     assert len(s.json()["nodes"]) == 8
-    assert client.post("/api/topology", json={"topology": "substation", "seed": 42}).status_code == 200
-    assert client.post("/api/topology", json={"topology": "small_mesh", "seed": 42}).status_code == 200
+    assert client.post("/api/topology", json={"topology": "substation", "seed": 42}, headers=local_origin).status_code == 200
+    assert client.post("/api/topology", json={"topology": "small_mesh", "seed": 42}, headers=local_origin).status_code == 200
     assert client.get("/api/ml/stage4").status_code == 200
     assert client.get("/api/ml/real-hardware").status_code == 200
     assert client.get("/results/pr_curves.png").status_code == 200
-    assert client.post("/api/ml/backend", json={"backend": "legacy_sgd"}).status_code == 200
-    assert client.post("/api/ml/backend", json={"backend": "stage5_rf"}).status_code == 200
+    assert client.post("/api/ml/backend", json={"backend": "legacy_sgd"}, headers=local_origin).status_code == 200
+    assert client.post("/api/ml/backend", json={"backend": "stage5_rf"}, headers=local_origin).status_code == 200
 
 
 def test_rf_predictor_diagnostics_and_server_rf_status_endpoint() -> None:
@@ -243,7 +244,7 @@ def test_rf_predictor_diagnostics_and_server_rf_status_endpoint() -> None:
     assert d3["latest_rf_probability"] == r_ok["failure_probability"]
 
     # Verify /api/ml/rf-status endpoint
-    client = TestClient(server.app)
+    client = TestClient(server.app, base_url="http://127.0.0.1")
     resp = client.get("/api/ml/rf-status")
     assert resp.status_code == 200
     body = resp.json()

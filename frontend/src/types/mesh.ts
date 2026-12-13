@@ -1,7 +1,7 @@
 export type NodeRole = "gateway" | "forwarder" | "sensor" | "guardian";
 export type NodeState = "HEALTHY" | "DEGRADED" | "RECOVERING" | "BUFFERING" | "ISOLATED" | "DEAD";
 export type RoutingMode = "flooding" | "self_healing" | "ml_assisted";
-export type TopologyName = "small_mesh" | "substation" | "demo" | "medium" | "scale60" | "scale100";
+export type TopologyName = "small_mesh" | "espnow_mesh" | "substation" | "demo" | "medium" | "scale60" | "scale100";
 
 export interface SensorReading {
   temp_c: number;

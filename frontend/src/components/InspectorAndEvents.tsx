@@ -78,7 +78,7 @@ function classifyEvent(ev: MetricEvent): { sev: "CRIT" | "WARN" | "OK" | "INFO";
       return {
         sev: "INFO",
         rowCls: ROUTINE_EVENTS.has(ev.event) ? "routine" : "",
-        summary: `${ev.node_id} ${ev.event} ${Object.keys(d).length ? JSON.stringify(d) : ""}`,
+        summary: `${ev.event.toLowerCase().replace(/_/g, " ")} · ${ev.node_id}`,
       };
   }
 }
@@ -91,6 +91,7 @@ export const InspectorAndEvents: React.FC<InspectorAndEventsProps> = ({
   onToggleLink,
 }) => {
   const [showRoutine, setShowRoutine] = useState(false);
+  const [showAllEvents, setShowAllEvents] = useState(false);
 
   const selectedNode =
     selection?.kind === "node"
@@ -107,22 +108,24 @@ export const InspectorAndEvents: React.FC<InspectorAndEventsProps> = ({
       : null;
 
   const rawEvents = state?.events ?? [];
-  const filteredEvents = [...rawEvents]
+  const matchingEvents = [...rawEvents]
     .reverse()
-    .filter((ev) => showRoutine || !ROUTINE_EVENTS.has(ev.event))
-    .slice(0, 60);
+    .filter((ev) => showRoutine || !ROUTINE_EVENTS.has(ev.event));
+  const filteredEvents = matchingEvents.slice(0, showAllEvents ? 60 : 8);
 
   return (
     <div className="right-stack">
       <div className="zed-panel">
         <div className="zed-panel-head">
           <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-            {selectedLink ? <Link2 size={13} /> : <Cpu size={13} />}
-            {selectedNode
-              ? `Inspector · ${selectedNode.id}`
-              : selectedLink
-                ? `Link Inspector · ${selectedLink.a} ↔ ${selectedLink.b}`
-                : "Target Inspector"}
+            {selectedLink ? <Link2 size={13} aria-hidden="true" /> : <Cpu size={13} aria-hidden="true" />}
+            <strong>
+              {selectedNode
+                ? `Inspector · ${selectedNode.id}`
+                : selectedLink
+                  ? `Link Inspector · ${selectedLink.a} ↔ ${selectedLink.b}`
+                  : "Selection details"}
+            </strong>
           </span>
           {selectedNode && (
             <span
@@ -170,7 +173,7 @@ export const InspectorAndEvents: React.FC<InspectorAndEventsProps> = ({
                       onKillNode(selectedNode.id);
                     }}
                   >
-                    <Skull size={12} /> Kill Node
+                    <Skull size={12} aria-hidden="true" /> Take offline
                   </button>
                 ) : (
                   <button
@@ -178,7 +181,7 @@ export const InspectorAndEvents: React.FC<InspectorAndEventsProps> = ({
                     className="btn ok"
                     onClick={() => onRestoreNode(selectedNode.id)}
                   >
-                    <RotateCcw size={12} /> Restore Node
+                    <RotateCcw size={12} aria-hidden="true" /> Restore node
                   </button>
                 )}
               </div>
@@ -226,21 +229,21 @@ export const InspectorAndEvents: React.FC<InspectorAndEventsProps> = ({
                   className="btn warn"
                   onClick={() => onToggleLink(selectedLink.a, selectedLink.b, "degrade")}
                 >
-                  <Wrench size={12} /> Degrade
+                  <Wrench size={12} aria-hidden="true" /> Degrade
                 </button>
                 <button
                   type="button"
                   className="btn danger"
                   onClick={() => onToggleLink(selectedLink.a, selectedLink.b, "sever")}
                 >
-                  <ShieldOff size={12} /> Sever
+                  <ShieldOff size={12} aria-hidden="true" /> Sever
                 </button>
                 <button
                   type="button"
                   className="btn ok"
                   onClick={() => onToggleLink(selectedLink.a, selectedLink.b, "heal")}
                 >
-                  <RotateCcw size={12} /> Heal
+                  <RotateCcw size={12} aria-hidden="true" /> Heal
                 </button>
               </div>
               <div className="inspector-grid">
@@ -280,32 +283,39 @@ export const InspectorAndEvents: React.FC<InspectorAndEventsProps> = ({
 
       <div className="zed-panel">
         <div className="zed-panel-head">
-          <span>Recent Events (Newest First)</span>
-          <label
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 5,
-              fontSize: 11,
-              fontWeight: 400,
-              color: "var(--text-muted)",
-              cursor: "pointer",
-            }}
-          >
-            <input
-              type="checkbox"
-              checked={showRoutine}
-              onChange={(e) => setShowRoutine(e.target.checked)}
-            />
-            Routine TX/ACK
-          </label>
+          <span>
+            <h2 className="panel-title">Recent activity</h2>
+            <small>{matchingEvents.length} events · newest first</small>
+          </span>
+          <div className="event-controls">
+            <label className="event-filter">
+              <input
+                type="checkbox"
+                checked={showRoutine}
+                onChange={(e) => {
+                  setShowRoutine(e.target.checked);
+                  setShowAllEvents(false);
+                }}
+              />
+              Include routine
+            </label>
+            {matchingEvents.length > 8 && (
+              <button
+                type="button"
+                className="btn"
+                aria-expanded={showAllEvents}
+                onClick={() => setShowAllEvents((current) => !current)}
+              >
+                {showAllEvents ? "Show fewer" : `Show all ${Math.min(matchingEvents.length, 60)}`}
+              </button>
+            )}
+          </div>
         </div>
-
         <div className="events-scroll" role="log" aria-live="polite">
           {filteredEvents.length === 0 ? (
             <div style={{ padding: 14, color: "var(--text-dim)", fontSize: 11.5 }}>
               {state
-                ? "No actionable events recorded yet. Trigger a scenario or toggle routine logs."
+                ? "No events yet. Run the simulation or open fault controls to test recovery."
                 : "Event stream unavailable until telemetry connects."}
             </div>
           ) : (
