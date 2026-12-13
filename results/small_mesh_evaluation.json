@@ -1,0 +1,62 @@
+{
+  "topology": "small_mesh (8 nodes, 3 levels)",
+  "rows": {
+    "train": 3396,
+    "val": 1649,
+    "test": 1712
+  },
+  "test_pos_rate_pct": 17.41,
+  "threshold_strict": {
+    "accuracy": 0.8511,
+    "precision": 0.7654,
+    "recall": 0.2081,
+    "f1": 0.3272,
+    "pr_auc": 0.4005,
+    "roc_auc": 0.6587,
+    "fpr": 0.0134,
+    "mean_lead_s": 2.44
+  },
+  "random_forest": {
+    "accuracy": 0.8172,
+    "precision": 0.4779,
+    "recall": 0.5436,
+    "f1": 0.5086,
+    "pr_auc": 0.5291,
+    "roc_auc": 0.7952,
+    "fpr": 0.1252,
+    "mean_lead_s": 3.72
+  },
+  "manifest": {
+    "schema_version": "small-mesh-v1",
+    "topology": "small_mesh",
+    "feature_columns": [
+      "tx_5s",
+      "ack_5s",
+      "missed_acks_5s",
+      "rolling_pdr_5s",
+      "rolling_pdr_10s",
+      "pdr_trend_5s_vs_10s",
+      "fail_streak",
+      "mean_rssi_5s",
+      "rssi_delta_5s",
+      "cum_pdr",
+      "max_endpoint_buffer",
+      "min_endpoint_battery",
+      "wmewma_pdr_fast",
+      "wmewma_pdr_slow",
+      "wmewma_divergence",
+      "etx_5s",
+      "shannon_entropy_5s",
+      "rssi_ewma_zscore",
+      "p_bad_given_good_10s",
+      "p_bad_given_bad_10s"
+    ],
+    "decision_threshold": 0.375,
+    "rf_config": {
+      "n_estimators": 220,
+      "max_depth": 14,
+      "min_samples_leaf": 3,
+      "class_weight": "balanced"
+    }
+  }
+}

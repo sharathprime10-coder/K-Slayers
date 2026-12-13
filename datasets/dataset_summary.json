@@ -1,0 +1,153 @@
+{
+  "csv_path": "C:\\Users\\Sharath Chandra S\\OneDrive\\Desktop\\K-Slayers\\datasets\\link_failure_dataset.csv",
+  "total_runs": 60,
+  "total_rows": 32490,
+  "horizon_s": 10,
+  "feature_columns": [
+    "tx_5s",
+    "ack_5s",
+    "missed_acks_5s",
+    "rolling_pdr_5s",
+    "rolling_pdr_10s",
+    "pdr_trend_5s_vs_10s",
+    "fail_streak",
+    "mean_rssi_5s",
+    "rssi_delta_5s",
+    "cum_pdr",
+    "max_endpoint_buffer",
+    "min_endpoint_battery",
+    "wmewma_pdr_fast",
+    "wmewma_pdr_slow",
+    "wmewma_divergence",
+    "etx_5s",
+    "shannon_entropy_5s",
+    "rssi_ewma_zscore",
+    "p_bad_given_good_10s",
+    "p_bad_given_bad_10s"
+  ],
+  "exclusion_counts": {
+    "excluded_unobserved_past": 63138,
+    "excluded_unobserved_future": 3985,
+    "valid_rows": 32490
+  },
+  "splits": {
+    "train": {
+      "rows": 19479,
+      "positives": 3891,
+      "negatives": 15588,
+      "positive_rate_pct": 19.98,
+      "run_count": 36,
+      "runs": [
+        "f1fail_demo_02",
+        "f1fail_demo_03",
+        "f1fail_demo_05",
+        "f1fail_subs_01",
+        "f1fail_subs_04",
+        "f1fail_subs_06",
+        "grad_demo_02",
+        "grad_demo_05",
+        "grad_medi_03",
+        "grad_subs_01",
+        "grad_subs_04",
+        "grad_subs_06",
+        "gwdown_demo_02",
+        "gwdown_demo_05",
+        "gwdown_medi_03",
+        "gwdown_subs_01",
+        "gwdown_subs_04",
+        "gwdown_subs_06",
+        "norm_demo_02",
+        "norm_demo_05",
+        "norm_medi_03",
+        "norm_subs_01",
+        "norm_subs_04",
+        "norm_subs_06",
+        "rand_demo_02",
+        "rand_demo_05",
+        "rand_medi_03",
+        "rand_subs_01",
+        "rand_subs_04",
+        "rand_subs_06",
+        "storm_demo_02",
+        "storm_demo_05",
+        "storm_medi_03",
+        "storm_subs_01",
+        "storm_subs_04",
+        "storm_subs_06"
+      ]
+    },
+    "val": {
+      "rows": 6171,
+      "positives": 1293,
+      "negatives": 4878,
+      "positive_rate_pct": 20.95,
+      "run_count": 12,
+      "runs": [
+        "f1fail_demo_08",
+        "f1fail_subs_07",
+        "grad_demo_08",
+        "grad_subs_07",
+        "gwdown_demo_08",
+        "gwdown_subs_07",
+        "norm_demo_08",
+        "norm_subs_07",
+        "rand_demo_08",
+        "rand_subs_07",
+        "storm_demo_08",
+        "storm_subs_07"
+      ]
+    },
+    "test": {
+      "rows": 6840,
+      "positives": 1571,
+      "negatives": 5269,
+      "positive_rate_pct": 22.97,
+      "run_count": 11,
+      "runs": [
+        "f1fail_demo_10",
+        "f1fail_subs_09",
+        "grad_subs_09",
+        "gwdown_medi_10",
+        "gwdown_subs_09",
+        "norm_medi_10",
+        "norm_subs_09",
+        "rand_medi_10",
+        "rand_subs_09",
+        "storm_medi_10",
+        "storm_subs_09"
+      ]
+    }
+  },
+  "scenario_families": {
+    "gateway_outage": {
+      "rows": 3797,
+      "positives": 488,
+      "positive_rate_pct": 12.85
+    },
+    "gradual_degradation": {
+      "rows": 5239,
+      "positives": 645,
+      "positive_rate_pct": 12.31
+    },
+    "interference_storm": {
+      "rows": 7012,
+      "positives": 3631,
+      "positive_rate_pct": 51.78
+    },
+    "node_failure_f1": {
+      "rows": 5413,
+      "positives": 708,
+      "positive_rate_pct": 13.08
+    },
+    "normal_operation": {
+      "rows": 4697,
+      "positives": 589,
+      "positive_rate_pct": 12.54
+    },
+    "random_failures": {
+      "rows": 6332,
+      "positives": 694,
+      "positive_rate_pct": 10.96
+    }
+  }
+}

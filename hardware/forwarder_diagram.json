@@ -1,0 +1,122 @@
+{
+ "version": 1,
+ "author": "K-Slayers",
+ "editor": "wokwi",
+ "parts": [
+  {
+   "type": "wokwi-esp32-devkit-v1",
+   "id": "esp",
+   "top": 0,
+   "left": 0,
+   "attrs": {}
+  },
+  {
+   "type": "wokwi-led",
+   "id": "ok",
+   "top": -60,
+   "left": 160,
+   "attrs": {
+    "color": "green"
+   }
+  },
+  {
+   "type": "wokwi-led",
+   "id": "bad",
+   "top": -60,
+   "left": 230,
+   "attrs": {
+    "color": "red"
+   }
+  },
+  {
+   "type": "wokwi-resistor",
+   "id": "r1",
+   "top": 20,
+   "left": 150,
+   "attrs": {
+    "value": "220"
+   }
+  },
+  {
+   "type": "wokwi-resistor",
+   "id": "r2",
+   "top": 50,
+   "left": 220,
+   "attrs": {
+    "value": "220"
+   }
+  },
+  {
+   "type": "wokwi-pushbutton",
+   "id": "kill",
+   "top": 40,
+   "left": -190,
+   "attrs": {
+    "label": "Kill / restore",
+    "color": "red"
+   }
+  }
+ ],
+ "connections": [
+  [
+   "esp:TX0",
+   "$serialMonitor:RX",
+   "",
+   []
+  ],
+  [
+   "esp:RX0",
+   "$serialMonitor:TX",
+   "",
+   []
+  ],
+  [
+   "esp:D25",
+   "r1:1",
+   "green",
+   []
+  ],
+  [
+   "r1:2",
+   "ok:A",
+   "green",
+   []
+  ],
+  [
+   "ok:C",
+   "esp:GND.1",
+   "black",
+   []
+  ],
+  [
+   "esp:D26",
+   "r2:1",
+   "red",
+   []
+  ],
+  [
+   "r2:2",
+   "bad:A",
+   "red",
+   []
+  ],
+  [
+   "bad:C",
+   "esp:GND.1",
+   "black",
+   []
+  ],
+  [
+   "kill:1.l",
+   "esp:D14",
+   "blue",
+   []
+  ],
+  [
+   "kill:2.l",
+   "esp:GND.2",
+   "black",
+   []
+  ]
+ ]
+}

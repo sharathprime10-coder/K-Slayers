@@ -1,0 +1,54 @@
+{
+  "schema_version": "wisun-v1",
+  "domain": "wisun_802154g",
+  "feature_columns": [
+    "burst_rssi_mean",
+    "burst_rssi_var",
+    "burst_cca_noise_mean",
+    "burst_snr_mean",
+    "burst_cca_retries_mean",
+    "burst_pkt_retry_mean",
+    "burst_pdr",
+    "inter_burst_s",
+    "rolling_5burst_pdr",
+    "rolling_10burst_pdr",
+    "pdr_trend_5_vs_10",
+    "rolling_5burst_rssi_mean",
+    "rolling_5burst_rssi_var",
+    "rssi_trend_5_vs_10",
+    "rolling_5burst_snr_mean",
+    "rolling_5burst_missed_attempts",
+    "consec_failed_attempts",
+    "wmewma_pdr_fast",
+    "wmewma_pdr_slow",
+    "etx_5burst",
+    "shannon_entropy_5burst",
+    "shannon_capacity_proxy",
+    "mod_id"
+  ],
+  "train_rows": 772977,
+  "val_rows": 190815,
+  "test_rows": 180948,
+  "test_node": "560b",
+  "models": {
+    "threshold_tuned": {
+      "pdr_cutoff": 0.68,
+      "streak_cutoff": 3
+    },
+    "logistic_regression": {
+      "artifact": "wisun_lr.joblib",
+      "decision_threshold": 0.2
+    },
+    "random_forest": {
+      "artifact": "wisun_rf.joblib",
+      "n_estimators": 120,
+      "max_depth": 16,
+      "min_samples_leaf": 15,
+      "decision_threshold": 0.4
+    },
+    "hist_gradient_boosting": {
+      "artifact": "wisun_hgb.joblib",
+      "decision_threshold": 0.45
+    }
+  }
+}

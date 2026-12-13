@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pip list *)",
+      "Bash(python -m pytest tests/test_ml_qa.py -v)"
+    ]
+  }
+}

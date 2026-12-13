@@ -1,0 +1,152 @@
+{
+  "dataset": "Dataset A: IEEE 802.15.4g Industrial Wireless (wine-uoc/wisun_traces)",
+  "category": "B (Derived real-world features/labels) & D (Model predictions)",
+  "splits": {
+    "train_rows": 772977,
+    "val_rows": 190815,
+    "test_rows": 180948,
+    "test_pos_rate_pct": 17.52
+  },
+  "test_metrics": {
+    "threshold_strict": {
+      "accuracy": 0.9311,
+      "precision": 0.8998,
+      "recall": 0.683,
+      "f1": 0.7765,
+      "pr_auc": 0.8877,
+      "roc_auc": 0.9595,
+      "false_alarm_rate": 0.0162,
+      "confusion_matrix": {
+        "tn": 146825,
+        "fp": 2413,
+        "fn": 10052,
+        "tp": 21658
+      },
+      "lead_time": {
+        "tp_count": 21658,
+        "mean_bursts": 1.11,
+        "mean_minutes": 1.13,
+        "median_bursts": 1.0
+      }
+    },
+    "threshold_tuned": {
+      "accuracy": 0.8902,
+      "precision": 0.6492,
+      "recall": 0.8128,
+      "f1": 0.7218,
+      "pr_auc": 0.8877,
+      "roc_auc": 0.9595,
+      "false_alarm_rate": 0.0933,
+      "confusion_matrix": {
+        "tn": 135311,
+        "fp": 13927,
+        "fn": 5937,
+        "tp": 25773
+      },
+      "lead_time": {
+        "tp_count": 25773,
+        "mean_bursts": 1.21,
+        "mean_minutes": 1.23,
+        "median_bursts": 1.0
+      }
+    },
+    "logistic_regression": {
+      "accuracy": 0.8883,
+      "precision": 0.6216,
+      "recall": 0.9277,
+      "f1": 0.7444,
+      "pr_auc": 0.9202,
+      "roc_auc": 0.9765,
+      "false_alarm_rate": 0.12,
+      "confusion_matrix": {
+        "tn": 131328,
+        "fp": 17910,
+        "fn": 2293,
+        "tp": 29417
+      },
+      "lead_time": {
+        "tp_count": 29417,
+        "mean_bursts": 1.29,
+        "mean_minutes": 1.31,
+        "median_bursts": 1.0
+      }
+    },
+    "random_forest": {
+      "accuracy": 0.9416,
+      "precision": 0.8188,
+      "recall": 0.8562,
+      "f1": 0.8371,
+      "pr_auc": 0.9212,
+      "roc_auc": 0.9768,
+      "false_alarm_rate": 0.0403,
+      "confusion_matrix": {
+        "tn": 143231,
+        "fp": 6007,
+        "fn": 4560,
+        "tp": 27150
+      },
+      "lead_time": {
+        "tp_count": 27150,
+        "mean_bursts": 1.24,
+        "mean_minutes": 1.26,
+        "median_bursts": 1.0
+      }
+    },
+    "hist_gradient_boosting": {
+      "accuracy": 0.9431,
+      "precision": 0.8427,
+      "recall": 0.8301,
+      "f1": 0.8364,
+      "pr_auc": 0.9239,
+      "roc_auc": 0.9781,
+      "false_alarm_rate": 0.0329,
+      "confusion_matrix": {
+        "tn": 144326,
+        "fp": 4912,
+        "fn": 5387,
+        "tp": 26323
+      },
+      "lead_time": {
+        "tp_count": 26323,
+        "mean_bursts": 1.22,
+        "mean_minutes": 1.24,
+        "median_bursts": 1.0
+      }
+    }
+  },
+  "rf_feature_importances": {
+    "wmewma_pdr_slow": 0.2136,
+    "rolling_5burst_pdr": 0.1489,
+    "rolling_10burst_pdr": 0.1256,
+    "rolling_5burst_missed_attempts": 0.1201,
+    "etx_5burst": 0.1086,
+    "shannon_entropy_5burst": 0.081,
+    "wmewma_pdr_fast": 0.0568,
+    "consec_failed_attempts": 0.0422,
+    "burst_cca_noise_mean": 0.0173,
+    "burst_pdr": 0.0148,
+    "mod_id": 0.0107,
+    "burst_rssi_var": 0.0093,
+    "rolling_5burst_snr_mean": 0.0092,
+    "shannon_capacity_proxy": 0.008,
+    "pdr_trend_5_vs_10": 0.0067,
+    "rolling_5burst_rssi_mean": 0.0056,
+    "burst_snr_mean": 0.0055,
+    "rolling_5burst_rssi_var": 0.0047,
+    "burst_rssi_mean": 0.0046,
+    "rssi_trend_5_vs_10": 0.0046,
+    "burst_pkt_retry_mean": 0.001,
+    "burst_cca_retries_mean": 0.0009,
+    "inter_burst_s": 0.0004
+  },
+  "auxiliary_dataset_c_loed": {
+    "available": true,
+    "note": "Auxiliary LoRaWAN CRC-failure modeling only (passive sniffer lacks TX denominator/ACKs).",
+    "total_frames": 326864,
+    "test_day_file": "03_08_2020.csv",
+    "test_frames": 26588,
+    "test_crc_fail_rate_pct": 23.66,
+    "rf_pr_auc": 0.8964,
+    "rf_roc_auc": 0.9496
+  }
+}

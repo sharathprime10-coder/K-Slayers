@@ -1,0 +1,181 @@
+{
+  "schema_version": "stage3-v2",
+  "test_rows": 6840,
+  "test_positives": 1571,
+  "test_positive_rate_pct": 22.97,
+  "test_runs": [
+    "f1fail_demo_10",
+    "f1fail_subs_09",
+    "grad_subs_09",
+    "gwdown_medi_10",
+    "gwdown_subs_09",
+    "norm_medi_10",
+    "norm_subs_09",
+    "rand_medi_10",
+    "rand_subs_09",
+    "storm_medi_10",
+    "storm_subs_09"
+  ],
+  "models": {
+    "threshold_strict": {
+      "accuracy": 0.8058,
+      "precision": 0.7602,
+      "recall": 0.226,
+      "f1": 0.3484,
+      "pr_auc": 0.5225,
+      "roc_auc": 0.7593,
+      "confusion_matrix": {
+        "tn": 5157,
+        "fp": 112,
+        "fn": 1216,
+        "tp": 355
+      },
+      "fpr": 0.0213,
+      "fnr": 0.774,
+      "lead_time": {
+        "tp_count": 355,
+        "mean_s": 2.85,
+        "median_s": 1.0,
+        "min_s": 1,
+        "max_s": 10,
+        "pct_ge_3s": 35.77
+      }
+    },
+    "threshold_tuned": {
+      "accuracy": 0.7943,
+      "precision": 0.5658,
+      "recall": 0.4488,
+      "f1": 0.5005,
+      "pr_auc": 0.5225,
+      "roc_auc": 0.7593,
+      "confusion_matrix": {
+        "tn": 4728,
+        "fp": 541,
+        "fn": 866,
+        "tp": 705
+      },
+      "fpr": 0.1027,
+      "fnr": 0.5512,
+      "lead_time": {
+        "tp_count": 705,
+        "mean_s": 3.45,
+        "median_s": 2.0,
+        "min_s": 1,
+        "max_s": 10,
+        "pct_ge_3s": 49.93
+      }
+    },
+    "logistic_regression": {
+      "accuracy": 0.7892,
+      "precision": 0.5444,
+      "recall": 0.5035,
+      "f1": 0.5231,
+      "pr_auc": 0.5613,
+      "roc_auc": 0.7845,
+      "confusion_matrix": {
+        "tn": 4607,
+        "fp": 662,
+        "fn": 780,
+        "tp": 791
+      },
+      "fpr": 0.1256,
+      "fnr": 0.4965,
+      "lead_time": {
+        "tp_count": 791,
+        "mean_s": 3.95,
+        "median_s": 3.0,
+        "min_s": 1,
+        "max_s": 10,
+        "pct_ge_3s": 57.14
+      }
+    },
+    "random_forest": {
+      "accuracy": 0.8219,
+      "precision": 0.6363,
+      "recall": 0.5245,
+      "f1": 0.575,
+      "pr_auc": 0.637,
+      "roc_auc": 0.8218,
+      "confusion_matrix": {
+        "tn": 4798,
+        "fp": 471,
+        "fn": 747,
+        "tp": 824
+      },
+      "fpr": 0.0894,
+      "fnr": 0.4755,
+      "lead_time": {
+        "tp_count": 824,
+        "mean_s": 3.96,
+        "median_s": 3.0,
+        "min_s": 1,
+        "max_s": 10,
+        "pct_ge_3s": 58.01
+      }
+    }
+  },
+  "by_scenario_family": {
+    "gateway_outage": {
+      "rows": 710,
+      "positives": 113,
+      "threshold_tuned_f1": 0.1943,
+      "logistic_regression_f1": 0.3163,
+      "random_forest_f1": 0.2442,
+      "random_forest_pr_auc": 0.3084,
+      "random_forest_lead_mean_s": 5.05
+    },
+    "gradual_degradation": {
+      "rows": 736,
+      "positives": 82,
+      "threshold_tuned_f1": 0.0,
+      "logistic_regression_f1": 0.0661,
+      "random_forest_f1": 0.0377,
+      "random_forest_pr_auc": 0.1676,
+      "random_forest_lead_mean_s": 6.5
+    },
+    "interference_storm": {
+      "rows": 1760,
+      "positives": 961,
+      "threshold_tuned_f1": 0.7144,
+      "logistic_regression_f1": 0.7489,
+      "random_forest_f1": 0.7798,
+      "random_forest_pr_auc": 0.8271,
+      "random_forest_lead_mean_s": 3.73
+    },
+    "node_failure_f1": {
+      "rows": 1082,
+      "positives": 136,
+      "threshold_tuned_f1": 0.1333,
+      "logistic_regression_f1": 0.2373,
+      "random_forest_f1": 0.199,
+      "random_forest_pr_auc": 0.2638,
+      "random_forest_lead_mean_s": 6.2
+    },
+    "normal_operation": {
+      "rows": 1132,
+      "positives": 155,
+      "threshold_tuned_f1": 0.0863,
+      "logistic_regression_f1": 0.15,
+      "random_forest_f1": 0.096,
+      "random_forest_pr_auc": 0.1975,
+      "random_forest_lead_mean_s": 6.58
+    },
+    "random_failures": {
+      "rows": 1420,
+      "positives": 124,
+      "threshold_tuned_f1": 0.029,
+      "logistic_regression_f1": 0.1232,
+      "random_forest_f1": 0.2308,
+      "random_forest_pr_auc": 0.1788,
+      "random_forest_lead_mean_s": 6.44
+    }
+  },
+  "ml_beats_threshold_f1": true,
+  "ml_beats_threshold_pr_auc": true,
+  "plots": [
+    "results/pr_curves.png",
+    "results/model_comparison.png",
+    "results/lead_time_distribution.png",
+    "results/feature_importance.png"
+  ]
+}

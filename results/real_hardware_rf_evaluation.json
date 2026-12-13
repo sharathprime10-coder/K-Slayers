@@ -1,0 +1,189 @@
+{
+  "track_a_iotlab_24h": {
+    "dataset": "FIT IoT-Lab 24h Testbed (SamirSim/Wireless-Link-Quality-Prediction)",
+    "links_total": 72,
+    "splits": {
+      "train": {
+        "links": 50,
+        "rows": 85900,
+        "pos_rate_pct": 72.83
+      },
+      "val": {
+        "links": 11,
+        "rows": 18898,
+        "pos_rate_pct": 68.72
+      },
+      "test": {
+        "links": 11,
+        "rows": 18898,
+        "pos_rate_pct": 65.58
+      }
+    },
+    "rf_config": {
+      "n_estimators": 200,
+      "max_depth": 8,
+      "min_samples_leaf": 25,
+      "calibration": "isotonic_cv3",
+      "decision_threshold": 0.4
+    },
+    "test_metrics": {
+      "threshold_strict_pdr060": {
+        "accuracy": 0.9731,
+        "precision": 0.9818,
+        "recall": 0.977,
+        "f1": 0.9794,
+        "pr_auc": 0.9971,
+        "roc_auc": 0.994,
+        "fpr": 0.0344,
+        "confusion_matrix": {
+          "tn": 6280,
+          "fp": 224,
+          "fn": 285,
+          "tp": 12109
+        }
+      },
+      "wmewma_val_tuned": {
+        "accuracy": 0.972,
+        "precision": 0.9766,
+        "recall": 0.9807,
+        "f1": 0.9787,
+        "pr_auc": 0.9978,
+        "roc_auc": 0.9951,
+        "fpr": 0.0447,
+        "confusion_matrix": {
+          "tn": 6213,
+          "fp": 291,
+          "fn": 239,
+          "tp": 12155
+        }
+      },
+      "random_forest_calibrated": {
+        "accuracy": 0.9806,
+        "precision": 0.9929,
+        "recall": 0.9774,
+        "f1": 0.9851,
+        "pr_auc": 0.9981,
+        "roc_auc": 0.9958,
+        "fpr": 0.0134,
+        "confusion_matrix": {
+          "tn": 6417,
+          "fp": 87,
+          "fn": 280,
+          "tp": 12114
+        }
+      }
+    },
+    "feature_importances": {
+      "wmewma_slow": 0.2319,
+      "wmewma_fast": 0.1647,
+      "p_bad_given_bad": 0.1401,
+      "consec_unreliable": 0.1195,
+      "etx_t": 0.1081,
+      "pdr_lag1": 0.0877,
+      "pdr_t": 0.0793,
+      "pdr_lag2": 0.0354,
+      "shannon_entropy_t": 0.013,
+      "p_bad_given_good": 0.0086,
+      "pdr_volatility": 0.0062,
+      "wmewma_diff": 0.0035,
+      "pdr_ewma_zscore": 0.0021
+    }
+  },
+  "track_b_industrial_wsn": {
+    "dataset": "Industrial Desalination Plant IEEE 802.15.4 WSN (apanouso/wsn-indfeat-dataset)",
+    "nodes_total": 10,
+    "splits": {
+      "train": {
+        "nodes": "node1..6",
+        "rows": 1193,
+        "pos_rate_pct": 1.93
+      },
+      "val": {
+        "nodes": "node7..8",
+        "rows": 398,
+        "pos_rate_pct": 2.01
+      },
+      "test": {
+        "nodes": "node9..10",
+        "rows": 398,
+        "pos_rate_pct": 2.26
+      }
+    },
+    "rf_config": {
+      "n_estimators": 240,
+      "max_depth": 4,
+      "min_samples_leaf": 8,
+      "class_weight": null,
+      "decision_threshold": 0.425
+    },
+    "test_metrics": {
+      "wmewma_strict_060": {
+        "accuracy": 0.9874,
+        "precision": 0.6667,
+        "recall": 0.8889,
+        "f1": 0.7619,
+        "pr_auc": 0.6468,
+        "roc_auc": 0.9012,
+        "fpr": 0.0103,
+        "confusion_matrix": {
+          "tn": 385,
+          "fp": 4,
+          "fn": 1,
+          "tp": 8
+        }
+      },
+      "wmewma_val_tuned": {
+        "accuracy": 0.9849,
+        "precision": 0.6364,
+        "recall": 0.7778,
+        "f1": 0.7,
+        "pr_auc": 0.6468,
+        "roc_auc": 0.9012,
+        "fpr": 0.0103,
+        "confusion_matrix": {
+          "tn": 385,
+          "fp": 4,
+          "fn": 2,
+          "tp": 7
+        }
+      },
+      "random_forest": {
+        "accuracy": 0.9849,
+        "precision": 0.8,
+        "recall": 0.4444,
+        "f1": 0.5714,
+        "pr_auc": 0.7828,
+        "roc_auc": 0.9376,
+        "fpr": 0.0026,
+        "confusion_matrix": {
+          "tn": 388,
+          "fp": 1,
+          "fn": 5,
+          "tp": 4
+        }
+      }
+    },
+    "feature_importances": {
+      "etx_wmewma": 0.2142,
+      "wmewma_prr": 0.1906,
+      "shannon_entropy_wmewma": 0.1834,
+      "temp_mean": 0.1414,
+      "volt_mean": 0.1044,
+      "rssi_cv": 0.0332,
+      "snr_db": 0.025,
+      "shannon_capacity": 0.0236,
+      "rssi_mean": 0.0222,
+      "rssi_std": 0.0187,
+      "lqi_mean": 0.0162,
+      "hum_mean": 0.0096,
+      "lqi_std": 0.0077,
+      "mac_rx_rate": 0.0028,
+      "mac_rx_tx_ratio": 0.0023,
+      "nf_std": 0.0022,
+      "nf_mean": 0.0014,
+      "mac_tx_rate": 0.0007,
+      "hop_mean": 0.0003,
+      "hop_std": 0.0
+    }
+  }
+}

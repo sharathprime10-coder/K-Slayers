@@ -1,0 +1,49 @@
+{
+  "schema_version": "stage3-v2",
+  "feature_columns": [
+    "tx_5s",
+    "ack_5s",
+    "missed_acks_5s",
+    "rolling_pdr_5s",
+    "rolling_pdr_10s",
+    "pdr_trend_5s_vs_10s",
+    "fail_streak",
+    "mean_rssi_5s",
+    "rssi_delta_5s",
+    "cum_pdr",
+    "max_endpoint_buffer",
+    "min_endpoint_battery",
+    "wmewma_pdr_fast",
+    "wmewma_pdr_slow",
+    "wmewma_divergence",
+    "etx_5s",
+    "shannon_entropy_5s",
+    "rssi_ewma_zscore",
+    "p_bad_given_good_10s",
+    "p_bad_given_bad_10s"
+  ],
+  "strict_rule": {
+    "pdr_cutoff": 0.6,
+    "streak_cutoff": 3,
+    "rssi_cutoff": -999.0,
+    "val_metrics": {
+      "accuracy": 0.826,
+      "precision": 0.8017,
+      "recall": 0.2251,
+      "f1": 0.3514,
+      "pr_auc": 0.497
+    }
+  },
+  "tuned_rule": {
+    "pdr_cutoff": 0.82,
+    "streak_cutoff": 1,
+    "rssi_cutoff": -999.0,
+    "val_metrics": {
+      "accuracy": 0.8104,
+      "precision": 0.5637,
+      "recall": 0.4207,
+      "f1": 0.4818,
+      "pr_auc": 0.497
+    }
+  }
+}

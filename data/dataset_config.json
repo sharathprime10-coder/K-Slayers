@@ -1,0 +1,25 @@
+{
+  "lookahead_seconds": 10,
+  "pdr_threshold": 0.6,
+  "fail_streak_threshold": 3,
+  "window_size": 5,
+  "train_ratio": 0.6,
+  "val_ratio": 0.2,
+  "test_ratio": 0.2,
+  "random_seed": 42,
+  "feature_names": [
+    "rssi",
+    "rssi_norm",
+    "pdr",
+    "effective_loss",
+    "fail_streak",
+    "fail_streak_norm",
+    "missed_acks",
+    "avg_latency",
+    "latency_variation",
+    "link_utilization",
+    "tx_count",
+    "ack_count",
+    "node_queue_length"
+  ]
+}

@@ -1,0 +1,116 @@
+{
+  "csv_path": "C:\\Users\\Sharath Chandra S\\OneDrive\\Desktop\\K-Slayers\\datasets\\link_failure_dataset.csv",
+  "total_runs": 30,
+  "total_rows": 18468,
+  "horizon_s": 10,
+  "feature_columns": [
+    "tx_5s",
+    "ack_5s",
+    "missed_acks_5s",
+    "rolling_pdr_5s",
+    "rolling_pdr_10s",
+    "pdr_trend_5s_vs_10s",
+    "fail_streak",
+    "mean_rssi_5s",
+    "rssi_delta_5s",
+    "cum_pdr",
+    "max_endpoint_buffer",
+    "min_endpoint_battery"
+  ],
+  "exclusion_counts": {
+    "excluded_unobserved_past": 35415,
+    "excluded_unobserved_future": 318,
+    "valid_rows": 18468
+  },
+  "splits": {
+    "train": {
+      "rows": 10656,
+      "positives": 2527,
+      "negatives": 8129,
+      "positive_rate_pct": 23.71,
+      "run_count": 18,
+      "runs": [
+        "f1fail_demo_02",
+        "f1fail_sub_01",
+        "f1fail_sub_03",
+        "grad_demo_02",
+        "grad_med_03",
+        "grad_sub_01",
+        "gwdown_demo_02",
+        "gwdown_med_03",
+        "gwdown_sub_01",
+        "norm_demo_02",
+        "norm_med_03",
+        "norm_sub_01",
+        "rand_demo_02",
+        "rand_med_03",
+        "rand_sub_01",
+        "storm_demo_02",
+        "storm_med_03",
+        "storm_sub_01"
+      ]
+    },
+    "val": {
+      "rows": 4069,
+      "positives": 1055,
+      "negatives": 3014,
+      "positive_rate_pct": 25.93,
+      "run_count": 6,
+      "runs": [
+        "f1fail_demo_04",
+        "grad_sub_04",
+        "gwdown_sub_04",
+        "norm_sub_04",
+        "rand_sub_04",
+        "storm_sub_04"
+      ]
+    },
+    "test": {
+      "rows": 3743,
+      "positives": 658,
+      "negatives": 3085,
+      "positive_rate_pct": 17.58,
+      "run_count": 6,
+      "runs": [
+        "f1fail_sub_05",
+        "grad_sub_05",
+        "gwdown_sub_05",
+        "norm_sub_05",
+        "rand_sub_05",
+        "storm_med_05"
+      ]
+    }
+  },
+  "scenario_families": {
+    "gateway_outage": {
+      "rows": 2635,
+      "positives": 423,
+      "positive_rate_pct": 16.05
+    },
+    "gradual_degradation": {
+      "rows": 3264,
+      "positives": 513,
+      "positive_rate_pct": 15.72
+    },
+    "interference_storm": {
+      "rows": 3171,
+      "positives": 1723,
+      "positive_rate_pct": 54.34
+    },
+    "node_failure_f1": {
+      "rows": 3071,
+      "positives": 475,
+      "positive_rate_pct": 15.47
+    },
+    "normal_operation": {
+      "rows": 2647,
+      "positives": 442,
+      "positive_rate_pct": 16.7
+    },
+    "random_failures": {
+      "rows": 3680,
+      "positives": 664,
+      "positive_rate_pct": 18.04
+    }
+  }
+}

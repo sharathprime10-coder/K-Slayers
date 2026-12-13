@@ -1,0 +1,104 @@
+"""Contract, rolling telemetry, and 17-node substation topology tests (Stage 2 QA)."""
+from __future__ import annotations
+
+import inspect
+
+from sim.engine import MeshSimulationEngine
+from sim.metrics import MetricsCollector
+from sim.node import MeshNode, NodeRole
+from sim.packet import Packet, PacketType
+from sim.radio import Radio
+
+
+def test_locked_simulator_contracts_signatures() -> None:
+    send_params = list(inspect.signature(Radio.send).parameters)
+    recv_params = list(inspect.signature(MeshNode.on_receive).parameters)
+    fail_params = list(inspect.signature(MeshNode.on_link_failed).parameters)
+    log_params = list(inspect.signature(MetricsCollector.log).parameters)
+
+    assert send_params[:4] == ["self", "src", "dst", "packet"]
+    assert recv_params[:2] == ["self", "packet"]
+    assert fail_params[:2] == ["self", "neighbour_id"]
+    assert log_params[:4] == ["self", "time", "event", "node_id"]
+
+
+def test_substation_17_node_topology_and_scenarios() -> None:
+    eng = MeshSimulationEngine()
+    eng.load_topology("substation", seed=42)
+
+    assert len(eng.nodes) == 17
+    assert eng.nodes["GW"].role == NodeRole.GATEWAY
+    assert eng.nodes["F1"].role == NodeRole.GUARDIAN
+    assert eng.nodes["F2"].role == NodeRole.GUARDIAN
+    assert eng.nodes["F3"].role == NodeRole.FORWARDER
+    assert eng.nodes["F4"].role == NodeRole.FORWARDER
+    for i in range(1, 13):
+        assert eng.nodes[f"S{i}"].role == NodeRole.SENSOR
+
+    # Scenario A: Normal operation reaches gateway
+    for _ in range(5):
+        eng.step()
+    assert eng.metrics.packets_delivered > 0
+
+    # Scenario B: Kill F1 -> F3/sensors reroute via F2
+    assert eng.kill_node("F1") is True
+    for _ in range(5):
+        eng.step()
+    assert eng.nodes["F3"].alive
+    assert eng.nodes["F3"].parent == "F2"
+    assert eng.metrics.reroutes >= 1
+
+    # Scenario C: Gateway offline -> local buffering -> restore replays
+    assert eng.kill_node("GW") is True
+    for _ in range(4):
+        eng.step()
+    total_buffered = sum(len(n.buffer) for n in eng.nodes.values())
+    assert total_buffered > 0
+    assert eng.restore_node("GW") is True
+    for _ in range(5):
+        eng.step()
+    assert eng.metrics.packets_replayed > 0
+
+
+def test_radio_rolling_telemetry_and_gradual_degradation() -> None:
+    eng = MeshSimulationEngine()
+    eng.load_topology("substation", seed=11)
+    link = eng.radio.get_link("F1", "F3")
+    assert link is not None
+    initial_rssi = link.rssi
+
+    eng.schedule_link_degradation("F1", "F3", start_tick=3, duration_ticks=6, target_loss=0.80, rssi_drop_dbm=24.0)
+    for _ in range(10):
+        eng.step()
+
+    assert link.rssi < initial_rssi - 15.0
+    assert link.effective_loss >= 0.75
+    assert len(link.tx_history) > 0
+    stats = link.window_stats(eng.sim_time, window_s=5.0)
+    assert stats["tx_count"] >= 0
+    if stats["tx_count"] > 0:
+        assert 0.0 <= stats["pdr"] <= 1.0
+
+
+def test_small_mesh_level_by_level_accuracy_and_reroute() -> None:
+    eng = MeshSimulationEngine()
+    eng.load_topology("small_mesh", seed=42)
+    assert len(eng.nodes) == 8
+    assert eng.nodes["GW"].hop_to_gw == 0
+    assert eng.nodes["F1"].hop_to_gw == 1
+    assert eng.nodes["F2"].hop_to_gw == 1
+    for i in range(1, 6):
+        assert eng.nodes[f"S{i}"].hop_to_gw == 2
+
+    for _ in range(8):
+        eng.step()
+    assert eng.metrics.pdr >= 90.0
+
+    # Kill F1 -> S1, S2, S3 reroute cleanly to F2 and keep high delivery accuracy
+    assert eng.kill_node("F1") is True
+    for _ in range(6):
+        eng.step()
+    for i in range(1, 6):
+        assert eng.nodes[f"S{i}"].parent == "F2"
+        assert eng.nodes[f"S{i}"].last_reading is not None
+    assert eng.metrics.pdr >= 85.0

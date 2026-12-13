@@ -1,0 +1,21 @@
+# Python / test / IDE caches
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.pytest-tmp/
+.pytest-tmp-codex/
+.venv/
+venv/
+
+# Frontend dependencies (reproducible via cd frontend && npm install)
+frontend/node_modules/
+frontend/.vite/
+
+# Oversized files (>100 MB GitHub hard limit) & raw downloaded datasets
+K-Slayers_Full_Archive.zip
+K-Slayers_Sim_Quickstart.zip
+*.zip
+datasets/raw/
+datasets/external/
+datasets/processed/wisun_processed.csv

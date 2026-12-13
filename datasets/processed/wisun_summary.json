@@ -1,0 +1,105 @@
+{
+  "source_dataset": "Dataset A: IEEE 802.15.4g Industrial Wireless (wine-uoc/wisun_traces)",
+  "category": "B (Derived real-world burst features and causal future labels)",
+  "out_csv": "C:\\Users\\Sharath Chandra S\\OneDrive\\Desktop\\K-Slayers\\datasets\\processed\\wisun_processed.csv",
+  "total_rows": 1144740,
+  "horizon_bursts": 3,
+  "burst_cadence_s_median": 61.0,
+  "measured_features": [
+    "burst_rssi_mean",
+    "burst_rssi_var",
+    "burst_cca_noise_mean",
+    "burst_snr_mean",
+    "burst_cca_retries_mean",
+    "burst_pkt_retry_mean",
+    "burst_pdr",
+    "inter_burst_s"
+  ],
+  "derived_features": [
+    "rolling_5burst_pdr",
+    "rolling_10burst_pdr",
+    "pdr_trend_5_vs_10",
+    "rolling_5burst_rssi_mean",
+    "rolling_5burst_rssi_var",
+    "rssi_trend_5_vs_10",
+    "rolling_5burst_snr_mean",
+    "rolling_5burst_missed_attempts",
+    "consec_failed_attempts",
+    "wmewma_pdr_fast",
+    "wmewma_pdr_slow",
+    "etx_5burst",
+    "shannon_entropy_5burst",
+    "shannon_capacity_proxy",
+    "mod_id"
+  ],
+  "per_node": {
+    "5563": {
+      "split": "train",
+      "rows": 193902,
+      "positives": 61484,
+      "pos_rate_pct": 31.71
+    },
+    "5599": {
+      "split": "train",
+      "rows": 195201,
+      "positives": 36646,
+      "pos_rate_pct": 18.77
+    },
+    "55ad": {
+      "split": "val",
+      "rows": 190815,
+      "positives": 4744,
+      "pos_rate_pct": 2.49
+    },
+    "55dd": {
+      "split": "train",
+      "rows": 188814,
+      "positives": 17946,
+      "pos_rate_pct": 9.5
+    },
+    "560b": {
+      "split": "test",
+      "rows": 180948,
+      "positives": 31710,
+      "pos_rate_pct": 17.52
+    },
+    "5632": {
+      "split": "train",
+      "rows": 195060,
+      "positives": 24125,
+      "pos_rate_pct": 12.37
+    }
+  },
+  "splits": {
+    "train": {
+      "nodes": [
+        "5563",
+        "5599",
+        "55dd",
+        "5632"
+      ],
+      "rows": 772977,
+      "positives": 140201,
+      "negatives": 632776,
+      "pos_rate_pct": 18.14
+    },
+    "val": {
+      "nodes": [
+        "55ad"
+      ],
+      "rows": 190815,
+      "positives": 4744,
+      "negatives": 186071,
+      "pos_rate_pct": 2.49
+    },
+    "test": {
+      "nodes": [
+        "560b"
+      ],
+      "rows": 180948,
+      "positives": 31710,
+      "negatives": 149238,
+      "pos_rate_pct": 17.52
+    }
+  }
+}
