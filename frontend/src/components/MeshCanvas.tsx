@@ -73,7 +73,7 @@ function getEdgeControlPoint(
       p.cx < maxX,
   );
   if (!blocked) return null;
-  return { cx: (pa.cx + pb.cx) / 2, cy: pa.cy + 46 };
+  return { cx: (pa.cx + pb.cx) / 2, cy: pa.cy + 88 };
 }
 
 function distToEdge(
@@ -149,8 +149,8 @@ export const MeshCanvas: React.FC<MeshCanvasProps> = ({
     const nodes = s.nodes;
     const dense = nodes.length > 25;
     const padX = dense ? 46 : 74;
-    const padTop = dense ? 34 : 52;
-    const padBot = dense ? 34 : 46;
+    const padTop = dense ? 34 : 58;
+    const padBot = dense ? 34 : 68;
     const usableW = Math.max(120, width - padX * 2);
     const usableH = Math.max(120, height - padTop - padBot);
 
@@ -241,15 +241,18 @@ export const MeshCanvas: React.FC<MeshCanvasProps> = ({
       // Subtle horizontal level guides for structured topologies
       if (!dense) {
         const yLevels = Array.from(new Set(positions.map((p) => Math.round(p.cy)))).sort((a, b) => a - b);
+        const cardHalfH = positions[0] ? positions[0].h / 2 : 22;
         const tierNames = ["LEVEL 0 · GATEWAY", "LEVEL 1 · FORWARDERS / GUARDIANS", "LEVEL 2 · RELAYS", "EDGE SENSORS"];
         ctx.font = '600 9.5px "JetBrains Mono", monospace';
         ctx.textAlign = "left";
+        ctx.textBaseline = "alphabetic";
         yLevels.forEach((yl, idx) => {
+          const guideY = Math.max(18, yl - cardHalfH - 8);
           ctx.strokeStyle = "rgba(48, 54, 61, 0.45)";
           ctx.setLineDash([2, 4]);
           ctx.beginPath();
-          ctx.moveTo(10, yl);
-          ctx.lineTo(width - 10, yl);
+          ctx.moveTo(10, guideY);
+          ctx.lineTo(width - 10, guideY);
           ctx.stroke();
           ctx.setLineDash([]);
 
@@ -259,8 +262,8 @@ export const MeshCanvas: React.FC<MeshCanvasProps> = ({
               : yLevels.length === 3 && idx === 2
                 ? "LEVEL 2 · SENSORS"
                 : tierNames[idx] ?? `TIER ${idx}`;
-          ctx.fillStyle = "rgba(139, 148, 158, 0.62)";
-          ctx.fillText(label, 12, yl - 8);
+          ctx.fillStyle = "rgba(139, 148, 158, 0.78)";
+          ctx.fillText(label, 14, guideY - 5);
         });
       }
 
